@@ -121,6 +121,8 @@ function findSuppressor(
 export interface SuppressionResult {
   kept: Finding[];
   suppressedCount: number;
+  /** Each silenced finding with the directive that silenced it. */
+  suppressed: Array<{ finding: Finding; directive: SuppressionDirective }>;
 }
 
 /**
@@ -132,9 +134,10 @@ export function applySuppressions(
   directives: SuppressionDirective[],
   isLocked: (ruleId: string) => boolean = () => false,
 ): SuppressionResult {
-  if (directives.length === 0) return { kept: findings, suppressedCount: 0 };
+  if (directives.length === 0) return { kept: findings, suppressedCount: 0, suppressed: [] };
 
   const kept: Finding[] = [];
+  const suppressed: SuppressionResult['suppressed'] = [];
   let suppressedCount = 0;
   for (const f of findings) {
     // Locked rules cannot be silenced from inside the file under review.
@@ -142,11 +145,12 @@ export function applySuppressions(
     if (d) {
       d.used = true;
       suppressedCount++;
+      suppressed.push({ finding: f, directive: d });
     } else {
       kept.push(f);
     }
   }
-  return { kept, suppressedCount };
+  return { kept, suppressedCount, suppressed };
 }
 
 /** Read a file and parse its suppression directives; empty on read failure. */

@@ -1,0 +1,53 @@
+<!--
+  ContextHound guard events for Wazuh.
+
+  Write each toEcsEvent() result as one JSON line to a log file and add it to
+  the agent's ossec.conf:
+
+    <localfile>
+      <log_format>json</log_format>
+      <location>/var/log/contexthound/guard.jsonl</location>
+    </localfile>
+
+  Wazuh decodes JSON automatically; these rules match the decoded fields.
+  Copy this file to /var/ossec/etc/rules/ on the manager and restart it.
+  Rule IDs 100700 to 100709 are in the range Wazuh reserves for custom rules;
+  change them if they clash with yours.
+-->
+<group name="contexthound,llm,">
+
+  <rule id="100700" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="event.dataset">^contexthound.guard$</field>
+    <description>ContextHound guard inspection</description>
+  </rule>
+
+  <rule id="100701" level="5">
+    <if_sid>100700</if_sid>
+    <field name="event.kind">^alert$</field>
+    <description>ContextHound: findings in an LLM $(contexthound.stage) ($(rule.id))</description>
+  </rule>
+
+  <rule id="100702" level="10">
+    <if_sid>100701</if_sid>
+    <field name="contexthound.blocked">^true$</field>
+    <description>ContextHound blocked an LLM $(contexthound.stage): $(rule.id)</description>
+    <group>attack,</group>
+  </rule>
+
+  <rule id="100703" level="12">
+    <if_sid>100701</if_sid>
+    <field name="contexthound.stage">^output$</field>
+    <field name="rule.id">RTO-001|RTO-004|RTO-006</field>
+    <description>ContextHound: LLM output exfiltration indicator ($(rule.id))</description>
+    <group>attack,data_exfiltration,</group>
+  </rule>
+
+  <rule id="100704" level="10" frequency="6" timeframe="900">
+    <if_matched_sid>100701</if_matched_sid>
+    <same_field>user.hash</same_field>
+    <description>ContextHound: repeated injection findings from one user</description>
+    <group>attack,</group>
+  </rule>
+
+</group>

@@ -134,6 +134,43 @@ the default `include`). The `agentic` preset includes `CFG-*`.
 - Secret helpers moved to `src/rules/secrets.ts` (still re-exported from
   `exfiltration.ts`).
 
+### SOC integration and supply chain
+
+- **CWE and MITRE ATLAS mapping for every rule.** CWE IDs (CWE-1427,
+  Improper Neutralization of Input Used for LLM Prompting, for prompt
+  injection) on all rules, and ATLAS techniques (checked against ATLAS data
+  5.6.0) on every LLM-specific rule. Shown in `hound explain` (console and
+  JSON), `--verbose`, Markdown reports, JSON findings and SARIF
+  (`external/cwe/cwe-1427` and `atlas:AML.T0051` tags, linked in rule help).
+- **Suppressed findings are kept for audit**: `suppressedFindings` in the JSON
+  report (with the directive's line and reason) and SARIF results with an
+  `inSource` suppression, so code scanning shows them as closed instead of
+  never seeing them. They do not affect scores or gates.
+- **SIEM events.** New `context-hound/telemetry` entry point: `toEcsEvent()`
+  (Elastic Common Schema, one event per inspection) and `toOcsfFindings()`
+  (OCSF 1.3 Detection Finding, one per finding). Events carry rule, CWE,
+  ATLAS and OWASP IDs, SHA-256 hashes and lengths of messages and a hashed
+  user ID, never message text. Guard results gain `action` (the strongest
+  policy action) and runtime findings gain `cwe`, `atlas` and `owasp`.
+  Sample Sigma rules (including an `event_count` correlation) and Wazuh rules
+  are in `docs/siem`.
+- **npm-shrinkwrap.json ships in the package** (it replaces
+  package-lock.json), so installs, including the Action's, use the exact,
+  integrity-checked dependency tree the release was tested with.
+- **Release workflow**: the publishing job no longer runs dependency install
+  scripts (`npm ci --ignore-scripts`, explicit build, tarball publish with
+  `--ignore-scripts`), npm is pinned to an exact version, the verify job drops
+  its git credentials, and the GitHub release carries the tarball, a CycloneDX
+  SBOM and SHA-256 checksums.
+- **CodeQL workflow** for the TypeScript source and the GitHub Actions
+  workflows (security-extended queries; fixtures and benchmarks excluded).
+- **PR comment author.** The comment script no longer assumes
+  `github-actions[bot]`: it detects the login behind a personal access token
+  or GitHub App token, or takes the new `comment-author` input, so it updates
+  its own comment instead of posting a new one on every run.
+- The scan cache format version is bumped, so caches written before evidence
+  masking and the new fields are discarded.
+
 ### Runtime guard
 
 - **Reads every content shape.** Anthropic `tool_result` (nested), `tool_use`

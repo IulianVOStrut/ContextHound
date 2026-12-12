@@ -7,6 +7,12 @@
 | 2.x     | Yes       |
 | 1.x     | No        |
 
+## Verifying a Release
+
+- npm packages are published from the release workflow with provenance. Run `npm audit signatures` in a project that installs `context-hound` to verify it.
+- The package includes `npm-shrinkwrap.json`, so installs use the exact, integrity-checked dependency versions the release was tested with.
+- Each GitHub release has the package tarball, a CycloneDX SBOM (`context-hound.cdx.json`) and `SHA256SUMS`. Check a download with `sha256sum -c SHA256SUMS`.
+
 ## Reporting a Vulnerability
 
 Please do not open a public GitHub issue for security vulnerabilities.

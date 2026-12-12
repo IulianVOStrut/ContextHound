@@ -38,5 +38,5 @@ export type { PrCommentOptions } from './report/prComment.js';
 
 export type {
   AuditConfig, Finding, FileResult, ScanResult, ScanFailure, SkippedFile, UnusedSuppression,
-  IgnoredSuppression, Severity, Confidence, OutputFormat, FailOn, SuppressionMode,
+  IgnoredSuppression, SuppressedFinding, Severity, Confidence, OutputFormat, FailOn, SuppressionMode,
 } from './types.js';

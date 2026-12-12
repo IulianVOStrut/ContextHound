@@ -13,7 +13,7 @@ import type { SuppressionDirective } from './suppressions.js';
 import { getChangedFiles } from './gitDiff.js';
 import { createPathMapper, pathKey } from './paths.js';
 import { assignFingerprints } from './fingerprint.js';
-import type { UnusedSuppression, SkippedFile, IgnoredSuppression } from '../types.js';
+import type { UnusedSuppression, SkippedFile, IgnoredSuppression, SuppressedFinding } from '../types.js';
 import { DEFAULT_MAX_FILE_SIZE } from '../config/defaults.js';
 
 // Inline concurrency limiter: avoids p-limit (ESM-only, incompatible with CommonJS)
@@ -186,6 +186,7 @@ export async function runScan(
   let totalSuppressed = 0;
   const unusedSuppressions: UnusedSuppression[] = [];
   const ignoredSuppressions: IgnoredSuppression[] = [];
+  const suppressedFindings: SuppressedFinding[] = [];
   const skippedFiles: SkippedFile[] = [];
   const isLocked = (ruleId: string) => isLockedRule(ruleId, config.lockedRules);
   const maxFileSize = config.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
@@ -234,8 +235,19 @@ export async function runScan(
       for (const { directive: d, why } of ignored) {
         ignoredSuppressions.push({ file: paths.toReport(file), line: d.declaredLine, ruleIds: d.ruleIds, reason: d.reason, why });
       }
-      const { kept, suppressedCount } = applySuppressions(rawFindings, honoured, isLocked);
+      const { kept, suppressedCount, suppressed } = applySuppressions(rawFindings, honoured, isLocked);
       totalSuppressed += suppressedCount;
+      if (suppressed.length > 0) {
+        const reportFile = paths.toReport(file);
+        const printed = assignFingerprints(suppressed.map(s => ({ ...s.finding, file: reportFile })));
+        printed.forEach((f, i) => suppressedFindings.push({
+          ...f,
+          suppression: {
+            line: suppressed[i].directive.declaredLine,
+            ...(suppressed[i].directive.reason && { justification: suppressed[i].directive.reason }),
+          },
+        }));
+      }
       if (config.reportUnusedSuppressions) {
         for (const d of honoured) {
           if (!d.used) {
@@ -279,6 +291,10 @@ export async function runScan(
   const result = buildScanResult(fileResults, config, skippedFiles);
   if (totalSuppressed > 0) result.suppressedCount = totalSuppressed;
   if (skippedFiles.length > 0) result.skippedFiles = skippedFiles;
+  if (suppressedFindings.length > 0) {
+    suppressedFindings.sort((a, b) => a.file.localeCompare(b.file) || a.lineStart - b.lineStart || a.id.localeCompare(b.id));
+    result.suppressedFindings = suppressedFindings;
+  }
   if (ignoredSuppressions.length > 0) {
     ignoredSuppressions.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
     result.ignoredSuppressions = ignoredSuppressions;

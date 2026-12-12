@@ -12,6 +12,10 @@
       "types": "./dist/runtime/index.d.ts",
       "default": "./dist/runtime/index.js"
     },
+    "./telemetry": {
+      "types": "./dist/runtime/telemetry.d.ts",
+      "default": "./dist/runtime/telemetry.js"
+    },
     "./schema.json": "./schema/contexthoundrc.schema.json",
     "./package.json": "./package.json"
   },
@@ -20,7 +24,8 @@
   },
   "files": [
     "dist/",
-    "schema/"
+    "schema/",
+    "npm-shrinkwrap.json"
   ],
   "repository": {
     "type": "git",

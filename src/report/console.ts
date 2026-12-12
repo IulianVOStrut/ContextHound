@@ -39,6 +39,8 @@ function printFinding(f: Finding, verbose: boolean): void {
     console.log(`    ${DIM}Confidence:${RESET} ${f.confidence}`);
     if (f.mitre) console.log(`    ${DIM}MITRE:${RESET}      ${CYAN}${f.mitre}${RESET}`);
     if (f.owasp?.length) console.log(`    ${DIM}OWASP:${RESET}      ${CYAN}${f.owasp.join(', ')}${RESET}`);
+    if (f.cwe?.length) console.log(`    ${DIM}CWE:${RESET}        ${CYAN}${f.cwe.join(', ')}${RESET}`);
+    if (f.atlas?.length) console.log(`    ${DIM}ATLAS:${RESET}      ${CYAN}${f.atlas.join(', ')}${RESET}`);
     console.log(`    ${DIM}Risk points:${RESET} ${f.riskPoints}`);
     console.log(`    ${DIM}Remediation:${RESET} ${f.remediation}`);
   }

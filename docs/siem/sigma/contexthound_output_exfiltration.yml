@@ -1,0 +1,35 @@
+title: LLM output carried data out through an image URL, a secret or a canary
+id: 68e1b86f-e55a-4cff-ae54-9f2338681dfb
+status: experimental
+description: >
+  Model output contained an image URL carrying data (zero-click exfiltration),
+  a secret value, or a canary token planted in the system prompt. Any of these
+  means an injection probably succeeded; investigate the session's input
+  events and the content the model read.
+references:
+  - https://atlas.mitre.org/techniques/AML.T0077
+  - https://atlas.mitre.org/techniques/AML.T0057
+author: ContextHound
+date: 2026-12-12
+tags:
+  - detection.threat-hunting
+logsource:
+  product: contexthound
+  service: guard
+detection:
+  selection:
+    event.dataset: contexthound.guard
+    contexthound.stage: output
+    rule.id:
+      - RTO-001
+      - RTO-004
+      - RTO-006
+  condition: selection
+fields:
+  - rule.id
+  - contexthound.blocked
+  - labels.session_id
+  - user.hash
+falsepositives:
+  - Signed image URLs from your own CDN when allowedImageHosts is not configured
+level: critical

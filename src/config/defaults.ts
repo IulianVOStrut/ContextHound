@@ -56,6 +56,7 @@ export const DEFAULT_EXCLUDE_GLOBS: string[] = [
   '**/*.min.js',
   '**/*.lock',
   '**/package-lock.json',
+  '**/npm-shrinkwrap.json',
   '**/yarn.lock',
   '**/pnpm-lock.yaml',
   // Dependency, build and virtualenv directories for other ecosystems

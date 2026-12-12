@@ -17,6 +17,10 @@ export interface Rule {
   mitre?: string;
   /** OWASP LLM Top 10 (LLM01-LLM10) and Agentic Top 10 (ASI01-ASI10) IDs. */
   owasp?: string[];
+  /** CWE IDs, e.g. ["CWE-1427"]. Assigned from rules/taxonomy.ts. */
+  cwe?: string[];
+  /** MITRE ATLAS technique IDs, e.g. ["AML.T0051.001"]. Assigned from rules/taxonomy.ts. */
+  atlas?: string[];
   remediation: string;
   /**
    * Also run on general documentation (README, changelogs, datasets), not just
@@ -96,5 +100,7 @@ export function ruleToFinding(rule: Rule, match: RuleMatch, filePath: string): F
     riskPoints: calcRiskPoints(rule.severity, rule.confidence),
     ...(rule.mitre !== undefined && { mitre: rule.mitre }),
     ...(rule.owasp?.length && { owasp: rule.owasp }),
+    ...(rule.cwe?.length && { cwe: rule.cwe }),
+    ...(rule.atlas?.length && { atlas: rule.atlas }),
   };
 }

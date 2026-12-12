@@ -56,7 +56,8 @@ It fits into your existing workflow as a CLI command, an `npm` script, a pre-com
 | | |
 |---|---|
 | **134 security rules** | Across 16 families: injection, exfiltration, jailbreak, unsafe tool use, command injection, RAG poisoning, encoding and hidden content, output handling, multimodal, agent skills, agentic, MCP, agent configuration, supply chain, resource consumption, persistence |
-| **OWASP mapping** | Every rule carries OWASP Top 10 for LLM Applications (2025) and Agentic Applications (2026) IDs, shown in `hound explain`, `--verbose`, SARIF tags and all reports |
+| **OWASP, CWE and MITRE ATLAS mapping** | Every rule carries OWASP Top 10 for LLM Applications (2025) and Agentic Applications (2026) IDs, CWE IDs (CWE-1427 for prompt injection) and MITRE ATLAS techniques, shown in `hound explain`, `--verbose`, SARIF tags (`external/cwe/cwe-1427`, `atlas:AML.T0051`) and all reports |
+| **SIEM-ready runtime events** | `context-hound/telemetry` turns guard results into ECS events or OCSF Detection Findings with no message content; Sigma and Wazuh rules in [`docs/siem`](docs/siem) |
 | **Numeric risk score (0-100)** | Normalized repo-level score with low, medium, high and critical thresholds |
 | **Mitigation detection** | Explicit safety language in your prompts reduces your score |
 | **9 output formats** | Console, JSON, SARIF, GitHub Annotations, Markdown, JSONL streaming, interactive HTML, CSV and JUnit XML |
@@ -93,6 +94,10 @@ npm install --save-dev context-hound
 ```bash
 npx context-hound scan --dir .
 ```
+
+---
+
+**Verifying what you install.** Releases are published from GitHub Actions with [npm provenance](https://docs.npmjs.com/generating-provenance-statements) (`npm audit signatures` checks it), and the package ships an `npm-shrinkwrap.json`, so every install gets the exact dependency versions the release was tested with, checked against their integrity hashes. Each GitHub release also carries the tarball, a CycloneDX SBOM and SHA-256 checksums.
 
 ---
 
@@ -231,6 +236,7 @@ Findings appear in your repository's **Security > Code scanning** tab and as ann
 | `node-version` | | Set up this Node.js version first (default: use the runner's Node.js) |
 | `comment` | `false` | On pull requests, post a summary comment and update it on later runs (needs `pull-requests: write`) |
 | `github-token` | `github.token` | Token used for the pull request comment |
+| `comment-author` | detected | Login the token comments as, so the Action updates its own comment. Detected for the default token, personal access tokens and GitHub App tokens |
 | `trust-repo-config` | `true` | Read the scanned directory's `.contexthoundrc.json`, `package.json` `"contexthound"` section and `.houndignore`. Set `false` for pull requests (see below). The `config` input is always read |
 | `policy` | | Path to a [policy file](#scanning-untrusted-code-pull-requests) the config can only make stricter |
 | `suppressions` | config or `any` | Inline suppressions honoured: `any`, `require-rule`, `require-reason` or `none` |
@@ -480,6 +486,8 @@ In code you do not control, a bare `hound-disable-file` is the easiest way to hi
 
 Directives that do not qualify are listed on stderr and in the JSON report's `ignoredSuppressions`, and their findings are reported. Rules in `lockedRules` can never be suppressed inline.
 
+Suppressed findings stay auditable: the JSON report lists them under `suppressedFindings` with the directive's line and reason, and SARIF reports them as results with an `inSource` suppression, so GitHub code scanning shows them as closed rather than hiding them. They never count towards the score or the gates.
+
 Run with `--report-unused-suppressions` to list directives that no longer match any finding, so dead suppressions can be cleaned up:
 
 ```bash
@@ -645,6 +653,8 @@ const guard = createGuard({
 ```
 
 Output findings use the guard's policy unless `output.policy` is set; `output.enabled: false` turns the check off in `wrap()`.
+
+**SIEM events.** Every `InspectResult` has a `stage` and the strongest policy `action` taken. `require('context-hound/telemetry')` turns one into an Elastic Common Schema event (`toEcsEvent`) or OCSF Detection Findings (`toOcsfFindings`) carrying rule, CWE, ATLAS and OWASP IDs, hashes of each message and a hashed user ID, but never message text. See [`docs/siem`](docs/siem/README.md) for the field list and Sigma and Wazuh rules.
 
 By default the guard runs only the rules that make sense on live message content (`RUNTIME_DEFAULT_RULES`: jailbreak phrases, encoding and steganography, system-prompt extraction, secret values, hidden comment instructions, and image or link exfiltration instructions and templates), so ordinary user messages are not blocked by code-oriented rules. Set `policy.includeRules` to choose your own set; rules passed as `extraRules` always run.
 
@@ -1000,7 +1010,7 @@ src/
 │   ├── mitigation.ts       # Mitigation presence detection
 │   ├── taint.ts            # INJ-015 taint analysis
 │   └── *.ts                # One file per rule family (injection.ts, mcp.ts, persistence.ts, ...)
-├── runtime/                # createGuard(): inspection of live message arrays
+├── runtime/                # createGuard(): inspection of live messages and model output; telemetry.ts for ECS/OCSF events
 ├── scoring/                # Risk score, gates and rule filtering
 └── report/                 # console, json, jsonl, sarif, githubAnnotations, markdown,
                             # html, csv, junit, prComment and sanitize (escaping)

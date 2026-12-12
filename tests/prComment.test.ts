@@ -7,6 +7,7 @@ import type { Finding, ScanResult } from '../src/types';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const script = require('../scripts/action-pr-comment.js') as {
   run(env: Record<string, string>): Promise<string>;
+  commentAuthor(api: string, token: string, env: Record<string, string>): Promise<string>;
   BOT_LOGIN: string;
 };
 
@@ -79,12 +80,17 @@ describe('action-pr-comment script', () => {
   let dir: string;
   const calls: { method: string; url: string; body?: { body: string } }[] = [];
   let existing: unknown[] = [];
+  // What GET /user and the GraphQL viewer query return (null: request fails).
+  let userLogin: string | null = null;
+  let viewerLogin: string | null = null;
   const realFetch = global.fetch;
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hound-comment-'));
     calls.length = 0;
     existing = [];
+    userLogin = null;
+    viewerLogin = null;
     // A fake installed package that re-exports the library under test.
     const pkg = path.join(dir, 'node_modules', 'context-hound');
     fs.mkdirSync(pkg, { recursive: true });
@@ -92,7 +98,18 @@ describe('action-pr-comment script', () => {
     fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(result([finding()])));
     fs.writeFileSync(path.join(dir, 'event.json'), JSON.stringify({ pull_request: { number: 7, head: { sha: 'abc' } } }));
     global.fetch = (async (url: string, init: { method: string; body?: string }) => {
-      calls.push({ method: init.method, url: String(url), body: init.body ? JSON.parse(init.body) : undefined });
+      const u = String(url);
+      if (u.endsWith('/user')) {
+        return userLogin === null
+          ? { ok: false, status: 403, statusText: 'Forbidden', json: async () => ({}) }
+          : { ok: true, status: 200, statusText: 'OK', json: async () => ({ login: userLogin }) };
+      }
+      if (u.endsWith('/graphql')) {
+        return viewerLogin === null
+          ? { ok: false, status: 403, statusText: 'Forbidden', json: async () => ({}) }
+          : { ok: true, status: 200, statusText: 'OK', json: async () => ({ data: { viewer: { login: viewerLogin } } }) };
+      }
+      calls.push({ method: init.method, url: u, body: init.body ? JSON.parse(init.body) : undefined });
       const payload = init.method === 'GET' ? existing : {};
       return { ok: true, status: 200, statusText: 'OK', json: async () => payload };
     }) as unknown as typeof fetch;
@@ -126,6 +143,28 @@ describe('action-pr-comment script', () => {
     existing = [{ id: 5, user: { login: 'mallory' }, body: `${PR_COMMENT_MARKER}\nfake` }];
     expect(await script.run(env())).toBe('created');
     expect(calls.some(c => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('updates a comment posted under a personal access token or a GitHub App', async () => {
+    userLogin = 'release-bot-user';
+    existing = [{ id: 11, user: { login: 'release-bot-user' }, body: `${PR_COMMENT_MARKER}\nold` }];
+    expect(await script.run(env())).toBe('updated');
+
+    userLogin = null;
+    viewerLogin = 'acme-hound[bot]';
+    existing = [{ id: 12, user: { login: 'acme-hound[bot]' }, body: `${PR_COMMENT_MARKER}\nold` }];
+    expect(await script.run(env())).toBe('updated');
+    expect(calls.filter(c => c.method === 'POST')).toHaveLength(0);
+  });
+
+  it('works out the comment author, preferring the comment-author input', async () => {
+    expect(await script.commentAuthor('https://api.github.com', 't', {})).toBe(script.BOT_LOGIN);
+    viewerLogin = 'acme-hound[bot]';
+    expect(await script.commentAuthor('https://api.github.com', 't', {})).toBe('acme-hound[bot]');
+    userLogin = 'someone';
+    expect(await script.commentAuthor('https://api.github.com', 't', {})).toBe('someone');
+    expect(await script.commentAuthor('https://api.github.com', 't', { HOUND_COMMENT_AUTHOR: 'my-app[bot]' })).toBe('my-app[bot]');
+    await expect(script.commentAuthor('https://api.github.com', 't', { HOUND_COMMENT_AUTHOR: 'x; rm -rf /' })).rejects.toThrow('not a GitHub login');
   });
 
   it('skips events without a pull request', async () => {

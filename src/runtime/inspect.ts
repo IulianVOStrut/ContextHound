@@ -3,7 +3,7 @@ import { normalise } from '../scanner/extractor.js';
 import { analyzePrompt, combineRisk, scoreLabel } from '../scoring/index.js';
 import type { Rule } from '../rules/index.js';
 import type { AuditConfig, Confidence } from '../types.js';
-import type {
+import type { GuardAction,
   ContentPart,
   RuntimeMessage,
   RuntimeFinding,
@@ -93,7 +93,7 @@ export function runInspect(
   policy: GuardPolicy | undefined,
   languageHint: string,
   extraRules: Rule[] | undefined,
-): Omit<InspectResult, 'blocked' | 'durationMs' | 'stage'> {
+): Omit<InspectResult, 'blocked' | 'durationMs' | 'stage' | 'action'> {
   const config: Pick<AuditConfig, 'excludeRules' | 'includeRules' | 'minConfidence'> = {
     excludeRules: policy?.excludeRules,
     // Custom rules passed to the guard always run alongside the defaults.
@@ -134,6 +134,9 @@ export function runInspect(
         riskPoints: f.riskPoints,
         messageIndex: i,
         messageRole: msg.role,
+        ...(f.cwe && { cwe: f.cwe }),
+        ...(f.atlas && { atlas: f.atlas }),
+        ...(f.owasp && { owasp: f.owasp }),
       });
     }
   }
@@ -144,6 +147,19 @@ export function runInspect(
   const score = combineRisk([...perRule.values()]);
 
   return { findings: allFindings, score, scoreLabel: scoreLabel(score) };
+}
+
+const ACTION_RANK: GuardAction[] = ['allow', 'log', 'warn', 'block'];
+
+/** The strongest action the policy assigns to these findings ('block' when blocked). */
+export function strongestAction(findings: RuntimeFinding[], blocked: boolean, policy: GuardPolicy | undefined): GuardAction {
+  if (blocked) return 'block';
+  let best: GuardAction = 'allow';
+  for (const f of findings) {
+    const a = policy?.[f.severity] ?? 'allow';
+    if (ACTION_RANK.indexOf(a) > ACTION_RANK.indexOf(best)) best = a;
+  }
+  return best;
 }
 
 /** Evaluate the policy to determine whether this result should be blocked. */

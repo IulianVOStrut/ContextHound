@@ -22,7 +22,7 @@ import { buildJsonlReport } from './report/jsonl.js';
 import { buildCsvReport } from './report/csv.js';
 import { buildJunitReport } from './report/junit.js';
 import { toTerminalSafe } from './report/sanitize.js';
-import { allRules, OWASP_CATEGORIES, owaspLabel } from './rules/index.js';
+import { allRules, OWASP_CATEGORIES, owaspLabel, cweLabel, cweUrl, atlasLabel, atlasUrl, CWE_NAMES, ATLAS_TECHNIQUES } from './rules/index.js';
 import { VERSION } from './version.js';
 import { DEFAULT_MAX_FILE_SIZE, DEFAULT_INCLUDE_GLOBS, DEFAULT_EXCLUDE_GLOBS } from './config/defaults.js';
 import type { AuditConfig, OutputFormat, ScanResult } from './types.js';
@@ -113,6 +113,8 @@ program
         category: r.category, mitre: r.mitre ?? null,
         mitreUrl: r.mitre ? mitreUrl(r.mitre) : null,
         owasp: (r.owasp ?? []).map(id => ({ id, name: OWASP_CATEGORIES[id] ?? null })),
+        cwe: (r.cwe ?? []).map(id => ({ id, name: CWE_NAMES[id] ?? null, url: cweUrl(id) })),
+        atlas: (r.atlas ?? []).map(id => ({ id, name: ATLAS_TECHNIQUES[id] ?? null, url: atlasUrl(id) })),
         autofix: typeof r.fix === 'function',
         categoryDescription: CATEGORY_BLURB[r.category] ?? null,
         remediation: r.remediation,
@@ -134,6 +136,8 @@ program
       if (r.owasp?.length) {
         console.log(`OWASP:       ${r.owasp.map(owaspLabel).join(', ')}`);
       }
+      if (r.cwe?.length) console.log(`CWE:         ${r.cwe.map(cweLabel).join(', ')}`);
+      if (r.atlas?.length) console.log(`ATLAS:       ${r.atlas.map(atlasLabel).join(', ')}`);
       console.log(`Remediation: ${r.remediation}`);
       if (r.fix) console.log('Autofix:     hound fix --write');
       console.log(`Suppress:    // hound-disable-next-line ${r.id}`);

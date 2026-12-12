@@ -54,6 +54,10 @@ export interface RuntimeFinding {
   messageIndex: number;
   /** Role of that message ('system' | 'developer' | 'user' | 'assistant' | 'tool' | 'function'), or 'output'. */
   messageRole: string;
+  /** CWE, MITRE ATLAS and OWASP IDs of the rule, for SIEM enrichment. */
+  cwe?: string[];
+  atlas?: string[];
+  owasp?: string[];
 }
 
 export type GuardAction = 'block' | 'warn' | 'log' | 'allow';
@@ -86,6 +90,8 @@ export interface InspectResult {
   score: number;
   scoreLabel: 'low' | 'medium' | 'high' | 'critical';
   blocked: boolean;
+  /** The strongest policy action the findings triggered: block, warn, log or allow. */
+  action: GuardAction;
   /** Wall-clock time the inspection took in milliseconds. */
   durationMs: number;
 }

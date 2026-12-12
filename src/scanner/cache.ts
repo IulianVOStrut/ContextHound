@@ -7,7 +7,8 @@ import { VERSION } from '../version.js';
 
 // Bump when the cache file layout changes. Combined with the ruleset/config
 // hash below to form the stored `version`, so old-format caches are discarded.
-const CACHE_FORMAT_VERSION = '3';
+// 4: findings carry cwe/atlas and masked evidence.
+const CACHE_FORMAT_VERSION = '4';
 const CACHE_FILENAME = '.hound-cache.json';
 
 interface CacheEntry {

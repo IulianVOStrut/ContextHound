@@ -1,4 +1,4 @@
-import { runInspect, evaluateBlocked, DEFAULT_GUARD_POLICY } from './inspect.js';
+import { runInspect, evaluateBlocked, strongestAction, DEFAULT_GUARD_POLICY } from './inspect.js';
 import { runOutputInspect, defaultExtractOutput } from './output.js';
 import { HoundBlockedError } from './types.js';
 import type { RuntimeMessage, InspectResult, GuardConfig } from './types.js';
@@ -74,7 +74,7 @@ export function createGuard(config: GuardConfig = {}): HoundGuard {
     const blocked = evaluateBlocked(findings, score, policy);
     const durationMs = Date.now() - start;
 
-    const result: InspectResult = { stage: 'input', findings, score, scoreLabel, blocked, durationMs };
+    const result: InspectResult = { stage: 'input', findings, score, scoreLabel, blocked, action: strongestAction(findings, blocked, policy), durationMs };
 
     onInspect?.(result, messages);
     if (blocked) onBlock?.(result, messages);
@@ -90,7 +90,10 @@ export function createGuard(config: GuardConfig = {}): HoundGuard {
     const text = typeof output === 'string' ? output : (outputOptions.extract ?? defaultExtractOutput)(output) ?? '';
     const { findings, score, scoreLabel } = runOutputInspect(text, context, outputOptions, outputPolicy);
     const blocked = evaluateBlocked(findings, score, outputPolicy);
-    const result: InspectResult = { stage: 'output', findings, score, scoreLabel, blocked, durationMs: Date.now() - start };
+    const result: InspectResult = {
+      stage: 'output', findings, score, scoreLabel, blocked,
+      action: strongestAction(findings, blocked, outputPolicy), durationMs: Date.now() - start,
+    };
     onInspect?.(result, context);
     if (blocked) onBlock?.(result, context);
     return result;

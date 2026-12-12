@@ -23,6 +23,10 @@ export interface Finding {
   mitre?: string;
   /** OWASP LLM Top 10 and Agentic Top 10 IDs, e.g. ["LLM01", "ASI01"]. */
   owasp?: string[];
+  /** CWE IDs, e.g. ["CWE-1427"]. */
+  cwe?: string[];
+  /** MITRE ATLAS technique IDs, e.g. ["AML.T0051.001"]. */
+  atlas?: string[];
   /** Stable identity used by baselines and SARIF partialFingerprints. */
   fingerprint?: string;
 }
@@ -51,6 +55,21 @@ export interface ScanResult {
   skippedFiles?: SkippedFile[];
   /** Inline suppressions not honoured because they break the suppression mode. */
   ignoredSuppressions?: IgnoredSuppression[];
+  /**
+   * Findings silenced by inline hound-disable comments, kept so they can be
+   * audited: SARIF reports them with an inSource suppression. They do not
+   * count towards scores or gates.
+   */
+  suppressedFindings?: SuppressedFinding[];
+}
+
+export interface SuppressedFinding extends Finding {
+  suppression: {
+    /** Line of the hound-disable comment. */
+    line: number;
+    /** Text after `--` in the comment, if any. */
+    justification?: string;
+  };
 }
 
 export interface ScanFailure {

@@ -75,6 +75,10 @@ inputs:
     description: 'Token used to post the pull request comment.'
     required: false
     default: ${{ github.token }}
+  comment-author:
+    description: 'Login the github-token comments as, so the Action finds and updates its own comment. Detected automatically for the default token, personal access tokens and GitHub App tokens.'
+    required: false
+    default: ''
   trust-repo-config:
     description: 'Read the scanned directory''s .contexthoundrc.json, package.json "contexthound" section and .houndignore. Set to false when scanning pull requests, so the code under review cannot loosen its own gate. The config input is always read.'
     required: false
@@ -220,6 +224,7 @@ runs:
         HOUND_PKG: ${{ steps.install.outputs.pkg }}
         HOUND_RESULTS: ${{ steps.scan.outputs.json-file }}
         HOUND_DIFF_REF: ${{ inputs.diff }}
+        HOUND_COMMENT_AUTHOR: ${{ inputs.comment-author }}
         SCRIPT: ${{ github.action_path }}/scripts/action-pr-comment.js
       run: node "$SCRIPT"
 

@@ -137,3 +137,33 @@ describe('action.yml scan step', () => {
     expect(run({ ALLOW_PLUGINS: 'maybe' }).status).toBe(1);
   });
 });
+
+describe('workflows', () => {
+  const dir = path.join(ROOT, '.github', 'workflows');
+  const files = fs.readdirSync(dir).filter(f => /\.ya?ml$/.test(f));
+  const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8');
+
+  it.each(files)('%s pins every action to a full commit SHA', f => {
+    for (const line of read(f).split('\n').filter(l => /^\s+(?:-\s+)?uses: /.test(l))) {
+      expect(line.trim()).toMatch(/uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d/);
+    }
+  });
+
+  it('release: the publishing job never runs dependency install scripts and pins npm exactly', () => {
+    const release = read('release.yml');
+    const publish = release.slice(release.indexOf('\n  publish:'));
+    expect(publish).toMatch(/npm ci --ignore-scripts/);
+    expect(publish).not.toMatch(/npm ci\s*$/m);
+    expect(publish).toMatch(/npm install --global --ignore-scripts npm@\d+\.\d+\.\d+\b/);
+    expect(publish).toMatch(/npm publish "\$TARBALL" --provenance/);
+    expect(publish).toMatch(/npm sbom/);
+    expect(release.slice(0, release.indexOf('\n  publish:'))).toMatch(/persist-credentials: false/);
+  });
+
+  it('the published package ships npm-shrinkwrap.json', () => {
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { files: string[] };
+    expect(pkgJson.files).toContain('npm-shrinkwrap.json');
+    expect(fs.existsSync(path.join(ROOT, 'npm-shrinkwrap.json'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'package-lock.json'))).toBe(false);
+  });
+});

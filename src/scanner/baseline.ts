@@ -66,6 +66,7 @@ export function applyBaseline(
   if (result.unusedSuppressions !== undefined) rebuilt.unusedSuppressions = result.unusedSuppressions;
   if (result.skippedFiles !== undefined) rebuilt.skippedFiles = result.skippedFiles;
   if (result.ignoredSuppressions !== undefined) rebuilt.ignoredSuppressions = result.ignoredSuppressions;
+  if (result.suppressedFindings !== undefined) rebuilt.suppressedFindings = result.suppressedFindings;
 
   return {
     result: rebuilt,

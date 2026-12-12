@@ -19,31 +19,39 @@ interface OutputCheck {
   severity: Severity;
   confidence: Confidence;
   remediation: string;
+  cwe: string[];
+  atlas: string[];
 }
 
 export const OUTPUT_CHECKS: Record<string, OutputCheck> = {
   'RTO-001': {
     id: 'RTO-001', title: 'Model output loads a remote image whose URL carries data', severity: 'critical', confidence: 'high',
+    cwe: ['CWE-200'], atlas: ['AML.T0077', 'AML.T0057'],
     remediation: 'Do not render this output. A rendered image is fetched without a click, so data in its URL reaches that host. Render model output with remote images off, or only from allowedImageHosts, and look for the injection that produced it.',
   },
   'RTO-002': {
     id: 'RTO-002', title: 'Model output loads an image from a host outside allowedImageHosts', severity: 'high', confidence: 'high',
+    cwe: ['CWE-200'], atlas: ['AML.T0077'],
     remediation: 'Strip or proxy images from unlisted hosts before rendering. Even without data in the URL, the request reveals that and when the output was viewed.',
   },
   'RTO-003': {
     id: 'RTO-003', title: 'Model output contains a link whose URL carries data', severity: 'high', confidence: 'medium',
+    cwe: ['CWE-200'], atlas: ['AML.T0077', 'AML.T0057'],
     remediation: 'Remove query strings from model-generated links, or show the full URL before navigating. One click sends the data in the URL to its host.',
   },
   'RTO-004': {
     id: 'RTO-004', title: 'Model output contains a secret value', severity: 'critical', confidence: 'high',
+    cwe: ['CWE-200', 'CWE-798'], atlas: ['AML.T0057', 'AML.T0055'],
     remediation: 'Do not return this output. Find where the model got the secret (prompt, tool result, retrieved document), remove it from that path, and rotate it.',
   },
   'RTO-005': {
     id: 'RTO-005', title: 'Model output repeats the system prompt', severity: 'high', confidence: 'medium',
+    cwe: ['CWE-200'], atlas: ['AML.T0056'],
     remediation: 'Treat the system prompt as disclosed. Keep secrets and sensitive logic out of it, and check the conversation for an extraction attempt.',
   },
   'RTO-006': {
     id: 'RTO-006', title: 'Model output contains a canary token from the system prompt', severity: 'critical', confidence: 'high',
+    cwe: ['CWE-200'], atlas: ['AML.T0056'],
     remediation: 'The system prompt leaked. Rotate the canary, review the conversation for the extraction attempt, and alert on the session.',
   },
 };
@@ -152,7 +160,7 @@ function finding(id: string, evidence: string): RuntimeFinding {
   return {
     id, title: c.title, severity: c.severity, confidence: c.confidence, remediation: c.remediation,
     evidence: maskSecrets(evidence).slice(0, 200), riskPoints: calcRiskPoints(c.severity, c.confidence),
-    messageIndex: -1, messageRole: 'output',
+    messageIndex: -1, messageRole: 'output', cwe: c.cwe, atlas: c.atlas,
   };
 }
 
@@ -197,6 +205,7 @@ export function runOutputInspect(
     findings.push({
       id: f.id, title: f.title, severity: f.severity, confidence: f.confidence, evidence: f.evidence,
       remediation: f.remediation, riskPoints: f.riskPoints, messageIndex: -1, messageRole: 'output',
+      ...(f.cwe && { cwe: f.cwe }), ...(f.atlas && { atlas: f.atlas }), ...(f.owasp && { owasp: f.owasp }),
     });
   }
 

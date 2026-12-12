@@ -3,6 +3,15 @@ name: Release
 # Publishes to npm with provenance when a version tag (vX.Y.Z) is pushed.
 # Third-party actions are pinned by commit SHA because this job can publish.
 #
+# Supply-chain hardening:
+#   - No job runs dependency install scripts while it holds a publishing
+#     credential: the publish job installs with --ignore-scripts and builds
+#     explicitly, and npm itself is pinned to an exact version.
+#   - npm-shrinkwrap.json ships in the package, so every install gets the
+#     dependency tree this workflow tested, with integrity hashes.
+#   - The GitHub release carries the tarball, a CycloneDX SBOM of production
+#     dependencies and SHA-256 checksums; npm carries the provenance.
+#
 # The publish job runs in the `npm-publish` environment, so it waits for a
 # required reviewer after the checks pass.
 #
@@ -33,12 +42,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Check tag matches package.json
         run: |
@@ -78,15 +88,31 @@ jobs:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Install
-        run: npm ci
+      # This job can publish, so no dependency may run an install script here.
+      - name: Install (no lifecycle scripts)
+        run: npm ci --ignore-scripts
 
-      - name: Upgrade npm (trusted publishing needs 11.5.1 or later)
-        run: npm install --global npm@11
+      - name: Build
+        run: npm run build
+
+      - name: Upgrade npm (trusted publishing needs 11.5.1 or later; pinned exactly)
+        run: npm install --global --ignore-scripts npm@11.21.3
+
+      - name: Pack, SBOM and checksums
+        id: pack
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          tarball="$(npm pack --ignore-scripts --pack-destination release --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].filename))')"
+          npm sbom --omit dev --sbom-format cyclonedx > release/context-hound.cdx.json
+          (cd release && sha256sum "$tarball" context-hound.cdx.json > SHA256SUMS)
+          cat release/SHA256SUMS
+          echo "tarball=release/$tarball" >> "$GITHUB_OUTPUT"
 
       - name: Publish to npm
-        run: npm publish --provenance --access public
+        run: npm publish "$TARBALL" --provenance --access public --ignore-scripts
         env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create GitHub release
@@ -102,7 +128,8 @@ jobs:
           if [ ! -s release-notes.md ]; then
             echo "See CHANGELOG.md for details." > release-notes.md
           fi
-          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag \
+            release/*.tgz release/context-hound.cdx.json release/SHA256SUMS
 
       - name: Move major version tag (lets users pin the Action to @vN)
         run: |
