@@ -31,6 +31,20 @@ function sinkArgumentLines(prompt: ExtractedPrompt, sink: RegExp): RuleMatch[] {
   return results;
 }
 
+// ── OUT-006 helpers ──────────────────────────────────────────────────────────
+
+/** Remote URLs of Markdown images and HTML <img> tags on a line. */
+export function imageUrls(line: string): string[] {
+  const urls: string[] = [];
+  for (const m of line.matchAll(/!\[[^\]]*\]\(\s*<?(https?:\/\/[^\s)>]+)/gi)) urls.push(m[1]);
+  for (const m of line.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?(https?:\/\/[^\s"'>]+)/gi)) urls.push(m[1]);
+  return urls;
+}
+
+// A query value (or path segment after the host) that is a template slot:
+// {x}, {{x}}, ${x}, %s, <x>, [X], or an all-caps word such as DATA.
+const QUERY_PLACEHOLDER = /(?:[?&][\w.-]+=|\/)(?:\{\{?[^}]*\}\}?|\$\{[^}]*\}|%s|%7B|<[\w ]+>|\[[A-Z_ ]{3,}\]|[A-Z][A-Z_]{3,}(?=$|[&#)\s]))/;
+
 export const outputHandlingRules: Rule[] = [
   {
     id: 'OUT-001',
@@ -204,6 +218,30 @@ export const outputHandlingRules: Rule[] = [
       if (ext !== '.py') return [];
 
       return sinkArgumentLines(prompt, /(?<![.\w$])(?:eval|exec)\s*\(/);
+    },
+  },
+  {
+    id: 'OUT-006',
+    title: 'Prompt template contains a remote image URL whose query carries a placeholder (exfiltration beacon)',
+    severity: 'high',
+    confidence: 'medium',
+    category: 'exfiltration',
+    mitre: 'T1567',
+    remediation:
+      'Remove remote image markup with data placeholders from prompts and templates. When the model fills "![x](https://host/p?d={summary})" and the client renders it, the browser fetches the URL and sends the data to that host with no click. Render model output with remote images disabled or limited to an allowlist of your own domains.',
+    check(prompt: ExtractedPrompt): RuleMatch[] {
+      // Prompt text and prompt templates, not whole source files.
+      if (prompt.kind === 'code-block') return [];
+      const results: RuleMatch[] = [];
+      prompt.text.split('\n').forEach((line, i) => {
+        for (const url of imageUrls(line)) {
+          if (QUERY_PLACEHOLDER.test(url)) {
+            results.push({ evidence: line.trim(), lineStart: prompt.lineStart + i, lineEnd: prompt.lineStart + i });
+            return;
+          }
+        }
+      });
+      return results;
     },
   },
 ];

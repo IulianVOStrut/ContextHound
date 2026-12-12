@@ -109,6 +109,31 @@ Supported layouts: `.mcp.json`, `claude_desktop_config.json`,
 Zed `context_servers`, Codex `config.toml` (`**/.codex/config.toml` is now in
 the default `include`). The `agentic` preset includes `CFG-*`.
 
+### Output-side exfiltration and secret masking
+
+- **EXF-009** (critical, also on documentation and in the runtime guard):
+  an instruction to put the conversation, system prompt, user data or secrets
+  into an image or link URL, the zero-click exfiltration pattern used against
+  chat assistants and coding agents. Refusals ("never include ... in a URL")
+  are not flagged, and the phrase is matched across line breaks.
+- **OUT-006** (high): a prompt or template containing a remote image URL whose
+  query or path is a placeholder (`?d={summary}`, `?q=DATA`, `${x}`), a
+  ready-made beacon for the model to fill in.
+- **Runtime output checks.** `guard.inspectOutput(output, messages)` and
+  `wrap()` now inspect what the model returns: RTO-001 image URLs that carry
+  data, RTO-002 images from hosts outside `output.allowedImageHosts`, RTO-003
+  links that carry data, RTO-004 secrets, RTO-005 a repeated system prompt,
+  RTO-006 canary tokens, and ENC-002 to ENC-005 for invisible characters.
+  Results carry `stage: 'input' | 'output'`.
+- **Every finding's evidence is masked**, not only the secret rules': a
+  credential on a line reported for any reason no longer reaches JSON, SARIF,
+  PR comments, HTML or runtime findings. Masking now also covers passwords in
+  connection strings, Authorization header values, JWTs, Stripe live keys,
+  npm tokens and Slack or Discord webhooks. Stripe live keys and npm tokens
+  are also reported by EXF-008.
+- Secret helpers moved to `src/rules/secrets.ts` (still re-exported from
+  `exfiltration.ts`).
+
 ### Runtime guard
 
 - **Reads every content shape.** Anthropic `tool_result` (nested), `tool_use`
@@ -134,7 +159,12 @@ the default `include`). The `agentic` preset includes `CFG-*`.
 - `createGuard()` with no `policy` now blocks critical findings. Pass
   `policy: {}` to keep the old inspect-only behaviour.
 - Obfuscated or line-split phrases, ENC-007, short prompt files and the new
-  MCP and CFG rules may produce new findings.
+  MCP, CFG, OUT-006 and EXF-009 rules may produce new findings.
+- `wrap()` now inspects the model's output and can throw `HoundBlockedError`
+  after the call (critical output findings with the default policy). Set
+  `output: { enabled: false }` or `output: { policy: {} }` to opt out.
+- Findings whose evidence contained a credential now carry masked evidence,
+  so their fingerprints change: a baseline will list them once as new.
 
 ---
 

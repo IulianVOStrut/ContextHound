@@ -1,5 +1,6 @@
 import type { Finding, Severity, Confidence } from '../types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
+import { maskSecrets } from './secrets.js';
 
 export interface RuleMatch {
   evidence: string;
@@ -84,7 +85,10 @@ export function ruleToFinding(rule: Rule, match: RuleMatch, filePath: string): F
     title: rule.title,
     severity: rule.severity,
     confidence: rule.confidence,
-    evidence: match.evidence.slice(0, 200),
+    // Every rule's evidence is masked, not only the secret rules': a jailbreak
+    // or injection line can carry a credential too, and evidence ends up in
+    // SARIF uploads, PR comments and SIEM events.
+    evidence: maskSecrets(match.evidence).slice(0, 200),
     file: filePath,
     lineStart: match.lineStart,
     lineEnd: match.lineEnd,

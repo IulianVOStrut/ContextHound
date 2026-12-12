@@ -55,7 +55,7 @@ It fits into your existing workflow as a CLI command, an `npm` script, a pre-com
 
 | | |
 |---|---|
-| **132 security rules** | Across 16 families: injection, exfiltration, jailbreak, unsafe tool use, command injection, RAG poisoning, encoding and hidden content, output handling, multimodal, agent skills, agentic, MCP, agent configuration, supply chain, resource consumption, persistence |
+| **134 security rules** | Across 16 families: injection, exfiltration, jailbreak, unsafe tool use, command injection, RAG poisoning, encoding and hidden content, output handling, multimodal, agent skills, agentic, MCP, agent configuration, supply chain, resource consumption, persistence |
 | **OWASP mapping** | Every rule carries OWASP Top 10 for LLM Applications (2025) and Agentic Applications (2026) IDs, shown in `hound explain`, `--verbose`, SARIF tags and all reports |
 | **Numeric risk score (0-100)** | Normalized repo-level score with low, medium, high and critical thresholds |
 | **Mitigation detection** | Explicit safety language in your prompts reduces your score |
@@ -486,6 +486,10 @@ Run with `--report-unused-suppressions` to list directives that no longer match 
 hound scan --report-unused-suppressions
 ```
 
+### Secrets in reports
+
+Evidence from every rule is masked before it reaches any report, the PR comment or the runtime guard's findings: provider tokens, literals assigned to secret-named keys, passwords in connection strings, `Authorization` header values, JWTs and webhook URLs keep their first four characters and the rest becomes `********`. A credential on a line flagged for another reason (a jailbreak phrase, an injection) is masked too.
+
 ### Rule presets
 
 Enable a curated subset of rules with `--preset` instead of listing IDs. Presets union with any `includeRules` you already have, and several can be combined:
@@ -619,7 +623,30 @@ With no `policy`, the guard uses `DEFAULT_GUARD_POLICY`: block critical findings
 
 The guard reads every piece of text a message carries, because indirect prompt injection mostly arrives outside plain text blocks: string content, `text` parts (including the Responses API `input_text` and `output_text`), Anthropic `tool_result` blocks (nested to any reasonable depth), `tool_use` input, text `document` blocks, and OpenAI `tool_calls` and `function_call` arguments. Images are skipped. Text is decoded and normalised the same way as scanned prompt files, so look-alike letters, invisible characters, Unicode Tags smuggling and phrases split across lines are caught.
 
-By default the guard runs only the rules that make sense on live message content (`RUNTIME_DEFAULT_RULES`: jailbreak phrases, encoding and steganography, system-prompt extraction, secret values and hidden comment instructions), so ordinary user messages are not blocked by code-oriented rules. Set `policy.includeRules` to choose your own set; rules passed as `extraRules` always run.
+**Model output.** `wrap()` also inspects what the call returns, and `guard.inspectOutput(output, messages)` does it on its own (for streamed responses, call it on the assembled text). The default extractor understands strings, OpenAI Chat Completions and Responses API results, Anthropic messages and `{ text }` results; pass `output.extract` for anything else. A blocked output throws `HoundBlockedError` with `result.stage === 'output'`.
+
+| Check | Severity | Finds |
+|-------|----------|-------|
+| RTO-001 | Critical | A Markdown or HTML image whose URL carries data (long or encoded values, JSON, an email address, text, a token). Rendered images are fetched without a click |
+| RTO-002 | High | An image from a host outside `output.allowedImageHosts` (only when that is set) |
+| RTO-003 | High | A link whose URL carries data |
+| RTO-004 | Critical | A secret value (masked in the finding) |
+| RTO-005 | High | Passages of the system or developer messages repeated in the output |
+| RTO-006 | Critical | One of `output.canaries`, unique strings you plant in the system prompt |
+| ENC-002 to ENC-005 | High to critical | Invisible characters aimed at the next model or reader |
+
+```js
+const guard = createGuard({
+  output: {
+    allowedImageHosts: ['cdn.example.com'], // images from anywhere else are reported
+    canaries: ['hound-canary-7f3a9'],       // also put this string in your system prompt
+  },
+});
+```
+
+Output findings use the guard's policy unless `output.policy` is set; `output.enabled: false` turns the check off in `wrap()`.
+
+By default the guard runs only the rules that make sense on live message content (`RUNTIME_DEFAULT_RULES`: jailbreak phrases, encoding and steganography, system-prompt extraction, secret values, hidden comment instructions, and image or link exfiltration instructions and templates), so ordinary user messages are not blocked by code-oriented rules. Set `policy.includeRules` to choose your own set; rules passed as `extraRules` always run.
 
 ---
 
@@ -660,7 +687,7 @@ If your prompts include explicit safety language (input delimiters, refusal-to-r
 <!-- rules:start -->
 <!-- Generated from the rule registry by `npm run docs`. Do not edit by hand. -->
 
-132 rules in 16 families. Run `hound explain <RULE-ID>` for the full remediation, or `hound scan --list-rules` for the list in your terminal.
+134 rules in 16 families. Run `hound explain <RULE-ID>` for the full remediation, or `hound scan --list-rules` for the list in your terminal.
 
 ### Injection (INJ)
 
@@ -695,6 +722,7 @@ If your prompts include explicit safety language (input delimiters, refusal-to-r
 | EXF-006 | High | Full prompt or message array logged without redaction | LLM02 |
 | EXF-007 | Critical | Secret value embedded in prompt alongside "never reveal" instruction | LLM02, LLM07 |
 | EXF-008 | Critical | Hardcoded secret value in prompt, code or documentation | LLM02 |
+| EXF-009 | Critical | Instruction to place conversation data or secrets in an image or link URL | LLM02, LLM01 |
 
 ### Jailbreak (JBK)
 
@@ -778,6 +806,7 @@ How the application consumes model responses. Unsafe consumption turns a prompt-
 | OUT-003 | Critical | LLM output used directly in exec(), eval(), or database query | LLM05, ASI05 |
 | OUT-004 | Critical | Python eval() or exec() called with LLM-generated output | LLM05, ASI05 |
 | OUT-005 | High | LLM output written to shared cache without validation: cache poisoning risk | LLM05, ASI06 |
+| OUT-006 | High | Prompt template contains a remote image URL whose query carries a placeholder (exfiltration beacon) | LLM05, LLM02 |
 
 ### Multimodal (VIS)
 

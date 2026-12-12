@@ -13,10 +13,12 @@ import type {
 
 /**
  * Rules the guard runs on live messages by default: jailbreak phrases,
- * encoding and steganography, system-prompt extraction, secret values and
- * hidden comment instructions. Code rules would flag ordinary chat text.
+ * encoding and steganography, system-prompt extraction, secret values,
+ * hidden comment instructions, and instructions or templates that would make
+ * the model exfiltrate data through an image or link URL. Code rules would
+ * flag ordinary chat text.
  */
-export const RUNTIME_DEFAULT_RULES = ['JBK-*', 'ENC-*', 'EXF-002', 'EXF-007', 'EXF-008', 'INJ-006'];
+export const RUNTIME_DEFAULT_RULES = ['JBK-*', 'ENC-*', 'EXF-002', 'EXF-007', 'EXF-008', 'EXF-009', 'INJ-006', 'OUT-006'];
 
 /**
  * The policy used when createGuard() is given none: block critical findings
@@ -91,7 +93,7 @@ export function runInspect(
   policy: GuardPolicy | undefined,
   languageHint: string,
   extraRules: Rule[] | undefined,
-): Omit<InspectResult, 'blocked' | 'durationMs'> {
+): Omit<InspectResult, 'blocked' | 'durationMs' | 'stage'> {
   const config: Pick<AuditConfig, 'excludeRules' | 'includeRules' | 'minConfidence'> = {
     excludeRules: policy?.excludeRules,
     // Custom rules passed to the guard always run alongside the defaults.

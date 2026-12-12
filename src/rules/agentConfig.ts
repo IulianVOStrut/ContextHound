@@ -1,7 +1,7 @@
 import path from 'path';
 import type { Rule, RuleMatch } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
-import { isProviderToken, SECRET_PLACEHOLDER } from './exfiltration.js';
+import { isProviderToken, SECRET_PLACEHOLDER } from './secrets.js';
 
 // ── Agent and MCP configuration files ─────────────────────────────────────────
 //

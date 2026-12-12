@@ -1,0 +1,82 @@
+// ── Secret detection and masking ──────────────────────────────────────────────
+//
+// Shared by the secret rules (EXF-007, EXF-008, MCP-015, SKL-007), by every
+// finding's evidence (ruleToFinding masks it) and by the runtime guard's
+// output checks. Detection patterns are strict, because a match is a
+// finding; masking patterns are broad, because masking something that is not
+// a secret costs nothing.
+
+// Provider token formats that are unambiguous on their own (EXF-008).
+export const PROVIDER_SECRET = new RegExp([
+  'sk-(?:proj-|ant-(?:api\\d\\d-)?)?[A-Za-z0-9_-]{20,}',
+  '[sr]k_live_[0-9A-Za-z]{24,}',
+  'AKIA[0-9A-Z]{16}',
+  'gh[pousr]_[A-Za-z0-9]{36,}',
+  'github_pat_[A-Za-z0-9_]{50,}',
+  'xox[abprs]-[A-Za-z0-9-]{10,}',
+  'AIza[0-9A-Za-z_-]{35}',
+  'glpat-[A-Za-z0-9_-]{20,}',
+  'hf_[A-Za-z0-9]{30,}',
+  'npm_[A-Za-z0-9]{36}',
+  '-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----',
+].join('|'));
+
+// A literal assigned to a secret-named key: `password: "..."`, `api_key = '...'`.
+export const ASSIGNED_SECRET = /\b(?:api[_-]?key|secret(?:[_-]?key)?|token|password|passwd|pwd|client[_-]?secret)["']?\s*[:=]\s*["']([^"'\s]{12,})["']/i;
+
+export const SECRET_PLACEHOLDER = /your|xxx|example|placeholder|changeme|dummy|sample|redacted|<|>|\$\{|\.\.\.|\*\*\*|test|fake|todo|replace/i;
+
+// Masked but not reported on their own: too common in examples to be a
+// finding, but still worth keeping out of reports.
+const MASK_ONLY = [
+  // JSON Web Tokens
+  /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+  // Google OAuth access tokens, Slack app tokens
+  /ya29\.[0-9A-Za-z_-]{20,}|xapp-[0-9A-Za-z-]{20,}/g,
+  // Slack and Discord webhook secrets
+  /hooks\.slack\.com\/services\/[A-Za-z0-9/]+|discord(?:app)?\.com\/api\/webhooks\/[0-9]+\/[A-Za-z0-9_-]+/g,
+];
+// Password in a connection string or URL: scheme://user:password@host
+const URL_PASSWORD = /([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)([^\s@/]{3,})@/gi;
+// Authorization header values
+const AUTH_HEADER = /(\bauthorization["']?\s*[:=]\s*["']?(?:Bearer|Basic|Token)\s+)([A-Za-z0-9._~+/=-]{12,})/gi;
+
+export function looksRandom(value: string): boolean {
+  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(r => r.test(value)).length;
+  const counts = new Map<string, number>();
+  for (const ch of value) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  let entropy = 0;
+  for (const n of counts.values()) { const p = n / value.length; entropy -= p * Math.log2(p); }
+  return classes >= 3 && entropy >= 3.2;
+}
+
+const mask = (v: string) => (v.startsWith('-----') ? v : `${v.slice(0, 4)}********`);
+
+/**
+ * Mask secret-looking values in a string so reports (SARIF uploads, PR
+ * comments, shared HTML, SIEM events) never carry the credential itself.
+ * Tokens keep their first four characters so a reader can tell which one it is.
+ */
+export function maskSecrets(text: string): string {
+  let out = text
+    .replace(new RegExp(PROVIDER_SECRET.source, 'g'), m => mask(m))
+    .replace(new RegExp(ASSIGNED_SECRET.source, 'gi'), (m, v: string) => m.replace(v, mask(v)))
+    .replace(URL_PASSWORD, (_m, head: string) => `${head}********@`)
+    .replace(AUTH_HEADER, (_m, head: string, v: string) => `${head}${mask(v)}`);
+  for (const re of MASK_ONLY) out = out.replace(re, m => mask(m));
+  return out;
+}
+
+/** True when a value contains a known provider token format (sk-, ghp_, AKIA, ...) that is not a placeholder. */
+export function isProviderToken(value: string): boolean {
+  const m = PROVIDER_SECRET.exec(value);
+  return !!m && !SECRET_PLACEHOLDER.test(m[0]);
+}
+
+/** The secret value on this line, or null. */
+export function findSecretValue(line: string): string | null {
+  const provider = PROVIDER_SECRET.exec(line);
+  if (provider && !SECRET_PLACEHOLDER.test(provider[0])) return provider[0];
+  const assigned = ASSIGNED_SECRET.exec(line);
+  return assigned && !SECRET_PLACEHOLDER.test(assigned[1]) && looksRandom(assigned[1]) ? assigned[1] : null;
+}

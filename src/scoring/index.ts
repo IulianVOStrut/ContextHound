@@ -10,7 +10,7 @@ const PHRASE_WINDOW = 3;
 
 /** Phrase rules that also look across line breaks. */
 function matchesAcrossLines(ruleId: string): boolean {
-  return ruleId.startsWith('JBK-') || ruleId === 'EXF-002';
+  return ruleId.startsWith('JBK-') || ruleId === 'EXF-002' || ruleId === 'EXF-009';
 }
 
 interface PromptVariant {
