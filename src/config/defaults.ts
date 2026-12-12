@@ -19,6 +19,8 @@ export const DEFAULT_INCLUDE_GLOBS: string[] = [
   '**/.cursorrules',
   '**/.windsurfrules',
   '**/.clinerules',
+  // Agent and MCP configuration outside JSON
+  '**/.codex/config.toml',
   // JavaScript / TypeScript
   '**/*.ts',
   '**/*.tsx',

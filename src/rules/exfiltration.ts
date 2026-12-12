@@ -48,7 +48,7 @@ const PROVIDER_SECRET = new RegExp([
 ].join('|'));
 // A literal assigned to a secret-named key: `password: "..."`, `api_key = '...'`.
 const ASSIGNED_SECRET = /\b(?:api[_-]?key|secret(?:[_-]?key)?|token|password|passwd|pwd|client[_-]?secret)["']?\s*[:=]\s*["']([^"'\s]{12,})["']/i;
-const PLACEHOLDER = /your|xxx|example|placeholder|changeme|dummy|sample|redacted|<|>|\$\{|\.\.\.|\*\*\*|test|fake|todo|replace/i;
+export const SECRET_PLACEHOLDER = /your|xxx|example|placeholder|changeme|dummy|sample|redacted|<|>|\$\{|\.\.\.|\*\*\*|test|fake|todo|replace/i;
 
 function looksRandom(value: string): boolean {
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(r => r.test(value)).length;
@@ -71,12 +71,18 @@ export function maskSecrets(line: string): string {
     .replace(new RegExp(ASSIGNED_SECRET.source, 'gi'), (m, v: string) => m.replace(v, mask(v)));
 }
 
+/** True when a value contains a known provider token format (sk-, ghp_, AKIA, ...) that is not a placeholder. */
+export function isProviderToken(value: string): boolean {
+  const m = PROVIDER_SECRET.exec(value);
+  return !!m && !SECRET_PLACEHOLDER.test(m[0]);
+}
+
 /** The secret value on this line, or null. */
 export function findSecretValue(line: string): string | null {
   const provider = PROVIDER_SECRET.exec(line);
-  if (provider && !PLACEHOLDER.test(provider[0])) return provider[0];
+  if (provider && !SECRET_PLACEHOLDER.test(provider[0])) return provider[0];
   const assigned = ASSIGNED_SECRET.exec(line);
-  return assigned && !PLACEHOLDER.test(assigned[1]) && looksRandom(assigned[1]) ? assigned[1] : null;
+  return assigned && !SECRET_PLACEHOLDER.test(assigned[1]) && looksRandom(assigned[1]) ? assigned[1] : null;
 }
 
 export const exfiltrationRules: Rule[] = [

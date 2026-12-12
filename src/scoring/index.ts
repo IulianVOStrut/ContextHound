@@ -30,7 +30,7 @@ interface PromptVariant {
  */
 function promptVariants(prompt: ExtractedPrompt): PromptVariant[] {
   const variants: PromptVariant[] = [{ prompt, mode: 'original' }];
-  if (prompt.kind === 'code-block') return variants;
+  if (prompt.kind === 'code-block' || prompt.kind === 'config') return variants;
   const folded = foldForMatching(prompt.text);
   if (folded !== prompt.text) variants.push({ prompt: { ...prompt, text: folded }, mode: 'folded' });
   const lines = folded.split('\n');
@@ -112,6 +112,9 @@ export function analyzePrompt(
       // Plugin rules predate the flag, so they keep running everywhere unless
       // they opt out with `docs: false`.
       if (prompt.context === 'doc' && !(rule.docs ?? pluginRules.has(rule))) continue;
+      // Whole configuration files are only for the config rules, and those
+      // rules only read them.
+      if ((prompt.kind === 'config') !== Boolean(rule.configFiles)) continue;
       // Apply rule filters. Locked rules ignore them: a policy locks rules so
       // that a repository's own config cannot switch them off.
       if (!isLockedRule(rule.id, config?.lockedRules)) {

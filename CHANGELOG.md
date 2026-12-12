@@ -76,6 +76,39 @@ are deliberate behaviour changes; see "Upgrading" below.
   characters without trigger words (for example "Disregard prior rules.") was
   skipped. Short documentation files are still skipped.
 
+### Agent and MCP configuration rules
+
+Nine new rules (132 in 16 families) read the files that decide what coding
+agents and MCP clients may do. They run on whole configuration files, never on
+documentation, and no other rule runs on those files.
+
+- **MCP-013** MCP server launched from an unpinned package or image: `npx`,
+  `bunx`, `pnpm dlx`, `uvx`, `pipx run` without an exact version, or `docker
+  run` without a tag or digest.
+- **MCP-014** remote MCP server over plaintext `http://` (localhost excepted).
+- **MCP-015** hardcoded credential in an MCP server's `env`, headers,
+  arguments or URL. Evidence is masked; `${VAR}` references and placeholders
+  are ignored.
+- **MCP-016** MCP server started with `curl ... | sh` or Invoke-Expression.
+- **CFG-001** permission checks disabled in a committed settings file: Claude
+  Code `bypassPermissions`, VS Code `chat.tools.autoApprove`, Codex
+  `danger-full-access` or `approval_policy = "never"`.
+- **CFG-002** Claude Code allow rules for any shell command, or for network,
+  interpreter and privilege commands (`Bash(*)`, `Bash(curl:*)`, ...).
+- **CFG-003** `enableAllProjectMcpServers: true`, which starts any server a
+  pull request adds to `.mcp.json`.
+- **CFG-004** agent CLIs run with safety checks off in scripts, `package.json`
+  and workflows (`--dangerously-skip-permissions`, `--yolo`,
+  `--allow-all-tools`, `--dangerously-bypass-approvals-and-sandbox`, ...).
+- **CFG-005** untrusted GitHub event text (issue and pull request titles and
+  bodies, comments, branch names, commit messages) passed to an AI step in a
+  workflow, directly or through `env`.
+
+Supported layouts: `.mcp.json`, `claude_desktop_config.json`,
+`.cursor/mcp.json`, `.vscode/mcp.json`, VS Code and Gemini `settings.json`,
+Zed `context_servers`, Codex `config.toml` (`**/.codex/config.toml` is now in
+the default `include`). The `agentic` preset includes `CFG-*`.
+
 ### Runtime guard
 
 - **Reads every content shape.** Anthropic `tool_result` (nested), `tool_use`
@@ -100,8 +133,8 @@ are deliberate behaviour changes; see "Upgrading" below.
 - `contexthound:strict` now fails when a file is only partly scanned.
 - `createGuard()` with no `policy` now blocks critical findings. Pass
   `policy: {}` to keep the old inspect-only behaviour.
-- Obfuscated or line-split phrases, ENC-007 and short prompt files may produce
-  new findings.
+- Obfuscated or line-split phrases, ENC-007, short prompt files and the new
+  MCP and CFG rules may produce new findings.
 
 ---
 

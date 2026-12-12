@@ -11,6 +11,7 @@ import { multimodalRules } from './multimodal.js';
 import { skillsRules } from './skills.js';
 import { agenticRules } from './agentic.js';
 import { mcpRules } from './mcp.js';
+import { agentConfigRules } from './agentConfig.js';
 import { supplyChainRules } from './supplyChain.js';
 import { dosRules } from './dos.js';
 import { persistenceRules } from './persistence.js';
@@ -30,6 +31,7 @@ export const allRules: Rule[] = [
   ...skillsRules,
   ...agenticRules,
   ...mcpRules,
+  ...agentConfigRules,
   ...supplyChainRules,
   ...dosRules,
   ...persistenceRules,
@@ -40,7 +42,7 @@ for (const rule of allRules) {
   if (!rule.owasp && OWASP_BY_RULE[rule.id]) rule.owasp = OWASP_BY_RULE[rule.id];
 }
 
-export { injectionRules, exfiltrationRules, jailbreakRules, unsafeToolsRules, commandInjectionRules, ragRules, encodingRules, outputHandlingRules, multimodalRules, skillsRules, agenticRules, mcpRules, supplyChainRules, dosRules, persistenceRules, taintRules };
+export { injectionRules, exfiltrationRules, jailbreakRules, unsafeToolsRules, commandInjectionRules, ragRules, encodingRules, outputHandlingRules, multimodalRules, skillsRules, agenticRules, mcpRules, agentConfigRules, supplyChainRules, dosRules, persistenceRules, taintRules };
 export type { Rule, RuleMatch } from './types.js';
 export { calcRiskPoints, ruleToFinding } from './types.js';
 export { OWASP_CATEGORIES, OWASP_BY_RULE, owaspLabel } from './owasp.js';

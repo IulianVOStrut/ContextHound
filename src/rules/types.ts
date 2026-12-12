@@ -24,6 +24,11 @@ export interface Rule {
    */
   docs?: boolean;
   /**
+   * Run only on agent and MCP configuration files (the whole-file `config`
+   * prompts), and on nothing else. Other rules never see those prompts.
+   */
+  configFiles?: boolean;
+  /**
    * Safe automatic fix for one reported line: returns the corrected line.
    * Only for changes that cannot alter program behaviour, such as removing
    * invisible characters. Used by `hound fix`.

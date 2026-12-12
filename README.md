@@ -44,6 +44,7 @@ ContextHound brings static analysis to your prompt layer:
 - Flags **unsafe LLM output consumption**: JSON without schema validation and Markdown without sanitization
 - Detects **multimodal attack surfaces**: user-supplied image URLs to vision APIs, path traversal via vision message file reads, transcription output fed into prompts, and OCR text injected into system instructions
 - Flags **agentic risks**: unbounded agent loops, unvalidated memory writes, plan injection, and tool parameters receiving system-prompt content
+- Audits **agent and MCP configuration**: unpinned or plaintext MCP servers and credentials in `.mcp.json`-style files, coding agents with permission checks disabled or wildcard shell access, and CI workflows that feed issue or pull request text to an AI agent
 - Rewards **good security practice**: mitigations in your prompts reduce your score
 
 It fits into your existing workflow as a CLI command, an `npm` script, a pre-commit hook or a GitHub Action. It makes no network calls and has four small runtime dependencies.
@@ -54,7 +55,7 @@ It fits into your existing workflow as a CLI command, an `npm` script, a pre-com
 
 | | |
 |---|---|
-| **123 security rules** | Across 15 families: injection, exfiltration, jailbreak, unsafe tool use, command injection, RAG poisoning, encoding and hidden content, output handling, multimodal, agent skills, agentic, MCP, supply chain, resource consumption, persistence |
+| **132 security rules** | Across 16 families: injection, exfiltration, jailbreak, unsafe tool use, command injection, RAG poisoning, encoding and hidden content, output handling, multimodal, agent skills, agentic, MCP, agent configuration, supply chain, resource consumption, persistence |
 | **OWASP mapping** | Every rule carries OWASP Top 10 for LLM Applications (2025) and Agentic Applications (2026) IDs, shown in `hound explain`, `--verbose`, SARIF tags and all reports |
 | **Numeric risk score (0-100)** | Normalized repo-level score with low, medium, high and critical thresholds |
 | **Mitigation detection** | Explicit safety language in your prompts reduces your score |
@@ -332,7 +333,7 @@ Run `hound init` to scaffold a `.contexthoundrc.json`, or create one manually:
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `include` | prompt, Markdown (`md`, `mdx`), text, YAML and JSON files, coding-agent rules (`*.mdc`, `.cursorrules`, `.windsurfrules`, `.clinerules`), plus `ts tsx mts cts js jsx mjs cjs vue py go rs java kt kts cs php rb swift sh bash hs` | Glob patterns to scan. Dot files and directories (`.github/`, `.claude/`, `.cursor/`) are matched too. Run `hound init` to see the full list |
+| `include` | prompt, Markdown (`md`, `mdx`), text, YAML and JSON files, coding-agent rules (`*.mdc`, `.cursorrules`, `.windsurfrules`, `.clinerules`), Codex `.codex/config.toml`, plus `ts tsx mts cts js jsx mjs cjs vue py go rs java kt kts cs php rb swift sh bash hs` | Glob patterns to scan. Dot files and directories (`.github/`, `.claude/`, `.cursor/`) are matched too. Run `hound init` to see the full list |
 | `exclude` | dependency, build, cache and virtualenv directories (`node_modules`, `dist`, `build`, `vendor`, `target`, `.git`, `.venv`, `venv`, `__pycache__`, `.next`, `.cache`, ...), lockfiles, minified JS and ContextHound's own reports | Glob patterns to ignore. Report files written with `--out` are excluded automatically |
 | `threshold` | `60` | Fail if repo score is at or above this value (exit code 2) |
 | `formats` | `["console"]` | Output formats: `console`, `json`, `sarif`, `github-annotations`, `markdown`, `jsonl`, `html`, `csv`, `junit`. `--format` overrides this |
@@ -503,7 +504,7 @@ hound scan --list-presets          # show all presets and their rule patterns
 | `injection` | INJ, RAG, ENC |
 | `jailbreak` | JBK |
 | `exfiltration` | EXF |
-| `agentic` | AGT, MCP, TOOL |
+| `agentic` | AGT, CFG, MCP, TOOL |
 | `mcp` | MCP |
 | `supply-chain` | SCH |
 | `prompt-files` | INJ, JBK, EXF, ENC, SKL |
@@ -659,7 +660,7 @@ If your prompts include explicit safety language (input delimiters, refusal-to-r
 <!-- rules:start -->
 <!-- Generated from the rule registry by `npm run docs`. Do not edit by hand. -->
 
-123 rules in 15 families. Run `hound explain <RULE-ID>` for the full remediation, or `hound scan --list-rules` for the list in your terminal.
+132 rules in 16 families. Run `hound explain <RULE-ID>` for the full remediation, or `hound scan --list-rules` for the list in your terminal.
 
 ### Injection (INJ)
 
@@ -829,7 +830,7 @@ Risks specific to multi-step agents: unbounded loops, unvalidated memory writes,
 
 ### Model Context Protocol (MCP)
 
-Trust-boundary and supply-chain risks in MCP clients and servers: tool descriptions, transport URLs, event payloads and cross-server shared state can all carry injection or privilege-escalation payloads.
+Trust-boundary and supply-chain risks in MCP clients and servers: tool descriptions, transport URLs, event payloads and cross-server shared state can all carry injection or privilege-escalation payloads. MCP-013 to MCP-016 audit MCP server configuration files (`.mcp.json`, `claude_desktop_config.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, Gemini and Zed settings, Codex `config.toml`).
 
 | ID | Severity | Rule | OWASP |
 |----|----------|------|-------|
@@ -845,6 +846,22 @@ Trust-boundary and supply-chain risks in MCP clients and servers: tool descripti
 | MCP-010 | Critical | MCP transport event payload injected into LLM context without sanitisation | LLM01, ASI01 |
 | MCP-011 | Critical | MCP tool description contains prompt injection instruction verbs | LLM01, ASI01 |
 | MCP-012 | High | MCP tool name contains prompt control keywords or suspicious characters | LLM01, ASI02 |
+| MCP-013 | High | MCP server launched from an unpinned package or image | LLM03, ASI04 |
+| MCP-014 | High | Remote MCP server reached over plaintext HTTP | LLM03, ASI04 |
+| MCP-015 | Critical | Hardcoded credential in MCP server configuration | LLM02, ASI03 |
+| MCP-016 | Critical | MCP server command downloads and executes a script | LLM03, ASI04, ASI05 |
+
+### Agent configuration (CFG)
+
+Committed settings, scripts and CI workflows that decide what a coding agent may do: disabled permission checks, wildcard allow rules, auto-approved project MCP servers, agent CLIs run with safety flags off, and untrusted issue or pull request text fed to an AI step.
+
+| ID | Severity | Rule | OWASP |
+|----|----------|------|-------|
+| CFG-001 | Critical | Coding agent permission checks disabled in a committed settings file | LLM06, ASI02 |
+| CFG-002 | High | Coding agent allowed to run any shell command, or network and interpreter commands, without asking | LLM06, ASI02 |
+| CFG-003 | High | All project MCP servers approved automatically | LLM03, ASI04 |
+| CFG-004 | High | Coding agent CLI run with its safety checks disabled | LLM06, ASI02, ASI05 |
+| CFG-005 | Critical | Untrusted GitHub event text passed to an AI agent in a workflow | LLM01, ASI01 |
 
 ### Supply chain (SCH)
 

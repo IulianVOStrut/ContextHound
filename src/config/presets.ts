@@ -39,8 +39,8 @@ export const PRESETS: Record<string, Preset> = {
     rules: ['EXF-*'],
   },
   agentic: {
-    description: 'Agentic pipeline and Model Context Protocol rules',
-    rules: ['AGT-*', 'MCP-*', 'TOOL-*'],
+    description: 'Agentic pipeline, agent configuration and Model Context Protocol rules',
+    rules: ['AGT-*', 'CFG-*', 'MCP-*', 'TOOL-*'],
   },
   mcp: {
     description: 'Model Context Protocol security rules',
