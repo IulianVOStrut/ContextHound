@@ -7,6 +7,10 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ## [Unreleased]
 
+---
+
+## [2.3.0] - 2026-12-12
+
 ### Security
 
 These changes stop the code being scanned from controlling the scanner. Some
