@@ -45,3 +45,95 @@ describe('action.yml', () => {
     expect(action).not.toMatch(/npm ci/);
   });
 });
+
+// Runs the real "Run ContextHound scan" script from action.yml with a stub
+// hound binary that records its arguments, so input handling is tested as
+// the runner would execute it.
+describe('action.yml scan step', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { spawnSync } = require('child_process') as typeof import('child_process');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const os = require('os') as typeof import('os');
+
+  function scanScript(): string {
+    const start = lines.findIndex(l => l.includes('- name: Run ContextHound scan'));
+    const runAt = lines.findIndex((l, i) => i > start && /^\s+run: \|/.test(l));
+    const indent = lines[runAt].length - lines[runAt].trimStart().length;
+    const body: string[] = [];
+    for (let i = runAt + 1; i < lines.length; i++) {
+      const l = lines[i];
+      if (l.trim() !== '' && l.length - l.trimStart().length <= indent) break;
+      body.push(l.slice(indent + 2));
+    }
+    return body.join('\n');
+  }
+
+  const inputs = {
+    SCAN_DIR: '.', CONFIG: '', THRESHOLD: '', FAIL_ON: '', MIN_CONFIDENCE: '', DIFF_REF: '', PRESET: '',
+    SARIF_OUT: 'results.sarif', COMMENT: 'false', TRUST_REPO_CONFIG: 'true', POLICY: '', SUPPRESSIONS: '',
+    FAIL_ON_SKIPPED: 'false', ALLOW_PLUGINS: 'false',
+  };
+
+  function run(env: Record<string, string>): { status: number | null; args: string[]; out: string } {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hound-action-'));
+    try {
+      const stub = path.join(tmp, 'hound');
+      const argsFile = path.join(tmp, 'args');
+      fs.writeFileSync(stub, `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${argsFile}"\necho "ENV_ALLOW=\${HOUND_ALLOW_PLUGINS:-unset}"\n`, { mode: 0o755 });
+      const r = spawnSync('bash', ['-c', scanScript()], {
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH ?? '', HOUND: stub, RUNNER_TEMP: tmp, GITHUB_OUTPUT: path.join(tmp, 'out'),
+          GITHUB_EVENT_NAME: 'pull_request', ...inputs, ...env,
+        },
+      });
+      const args = fs.existsSync(argsFile) ? fs.readFileSync(argsFile, 'utf8').trim().split('\n') : [];
+      return { status: r.status, args, out: (r.stdout ?? '') + (r.stderr ?? '') };
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+
+  const bash = spawnSync('bash', ['--version']).status === 0;
+  const maybe = bash && process.platform !== 'win32' ? it : it.skip;
+
+  maybe('passes safe defaults: no plugins, cache off', () => {
+    const r = run({});
+    expect(r.status).toBe(0);
+    expect(r.args).toContain('--no-cache');
+    expect(r.args).not.toContain('--allow-plugins');
+    expect(r.args).not.toContain('--ignore-repo-config');
+  });
+
+  maybe('maps the hardening inputs to CLI flags', () => {
+    const r = run({ TRUST_REPO_CONFIG: 'false', POLICY: '/p.json', SUPPRESSIONS: 'require-reason', FAIL_ON_SKIPPED: 'true', ALLOW_PLUGINS: 'true' });
+    expect(r.status).toBe(0);
+    expect(r.args).toEqual(expect.arrayContaining(['--ignore-repo-config', '--policy', '/p.json', '--suppressions', 'require-reason', '--fail-on-skipped', '--allow-plugins']));
+  });
+
+  maybe('refuses allow-plugins on pull_request_target', () => {
+    const r = run({ GITHUB_EVENT_NAME: 'pull_request_target', ALLOW_PLUGINS: 'true' });
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('allow-plugins is refused on pull_request_target');
+    expect(r.args).toEqual([]);
+  });
+
+  maybe('warns on pull_request_target while the repository config is trusted', () => {
+    expect(run({ GITHUB_EVENT_NAME: 'pull_request_target' }).out).toContain('trust-repo-config: false');
+    expect(run({ GITHUB_EVENT_NAME: 'pull_request_target', TRUST_REPO_CONFIG: 'false' }).out).not.toContain('::warning::');
+  });
+
+  maybe('does not let an inherited HOUND_ALLOW_PLUGINS through', () => {
+    const r = run({ GITHUB_EVENT_NAME: 'pull_request_target', HOUND_ALLOW_PLUGINS: '1' });
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('ENV_ALLOW=unset');
+    expect(r.args).not.toContain('--allow-plugins');
+  });
+
+  maybe('validates the new inputs', () => {
+    expect(run({ SUPPRESSIONS: 'off' }).status).toBe(1);
+    expect(run({ TRUST_REPO_CONFIG: 'yes' }).status).toBe(1);
+    expect(run({ FAIL_ON_SKIPPED: '1' }).status).toBe(1);
+    expect(run({ ALLOW_PLUGINS: 'maybe' }).status).toBe(1);
+  });
+});

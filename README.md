@@ -158,8 +158,11 @@ hound fix --write
 hound scan --format json --out baseline          # save a baseline
 hound scan --baseline baseline.json             # compare future scans against it
 
-# Load a custom rule from a local plugin file
-hound scan  # plugin declared in .contexthoundrc.json "plugins" field
+# Load the custom rule plugins declared in .contexthoundrc.json "plugins" (they run code, so this is opt-in)
+hound scan --allow-plugins
+
+# Scan untrusted code (a pull request): ignore its config and .houndignore, and enforce a policy
+hound scan --ignore-repo-config --policy /path/outside/the/repo/policy.json
 
 # Only run high-confidence rules
 hound scan --config .contexthoundrc.json  # set minConfidence: "high"
@@ -167,8 +170,11 @@ hound scan --config .contexthoundrc.json  # set minConfidence: "high"
 # Fail if any single file scores >= 40
 hound scan --fail-file-threshold 40
 
-# Scan files up to 5 MB (default limit is 1 MiB; 0 = no limit)
+# Scan files up to 5 MB in full (default limit is 1 MiB; 0 = no limit)
 hound scan --max-file-size 5242880
+
+# Fail when a file over the limit could only be partly scanned
+hound scan --fail-on-skipped
 ```
 
 **Exit codes:**
@@ -177,7 +183,7 @@ hound scan --max-file-size 5242880
 |------|---------|
 | `0` | Passed: score below threshold and no `failOn` violation |
 | `1` | Unhandled error or bad arguments |
-| `2` | Threshold breached: repo score at or above the threshold, or a file over `failFileThreshold` |
+| `2` | Threshold breached: repo score at or above the threshold, a file over `failFileThreshold`, or (with `failOnSkipped`) a file only partly scanned |
 | `3` | `--fail-on` violation: a finding at or above that severity |
 
 ---
@@ -224,6 +230,11 @@ Findings appear in your repository's **Security > Code scanning** tab and as ann
 | `node-version` | | Set up this Node.js version first (default: use the runner's Node.js) |
 | `comment` | `false` | On pull requests, post a summary comment and update it on later runs (needs `pull-requests: write`) |
 | `github-token` | `github.token` | Token used for the pull request comment |
+| `trust-repo-config` | `true` | Read the scanned directory's `.contexthoundrc.json`, `package.json` `"contexthound"` section and `.houndignore`. Set `false` for pull requests (see below). The `config` input is always read |
+| `policy` | | Path to a [policy file](#scanning-untrusted-code-pull-requests) the config can only make stricter |
+| `suppressions` | config or `any` | Inline suppressions honoured: `any`, `require-rule`, `require-reason` or `none` |
+| `fail-on-skipped` | `false` | Fail when a file over `maxFileSize` was only partly scanned |
+| `allow-plugins` | `false` | Load the JavaScript plugins named in the config. Refused on `pull_request_target` |
 
 Outputs: `score`, `findings`, `passed` and `sarif-file`, for use in later steps.
 
@@ -244,6 +255,19 @@ Outputs: `score`, `findings`, `passed` and `sarif-file`, for use in later steps.
           comment: true
           fail-on: high
 ```
+
+**Pull requests are untrusted input.** The code under review can carry its own `.contexthoundrc.json`, `.houndignore` and `hound-disable` comments. Set `trust-repo-config: false` so its config and `.houndignore` are not read, and `suppressions: require-reason` so a bare `hound-disable-file` cannot silence everything:
+
+```yaml
+      - uses: IulianVOStrut/ContextHound@v2
+        with:
+          fail-on: high
+          trust-repo-config: false
+          suppressions: require-reason
+          fail-on-skipped: true
+```
+
+On a `pull_request` event GitHub runs the workflow file from the pull request itself, so a determined author can edit the workflow too. For a gate that a pull request cannot change, run ContextHound from an organisation [required workflow](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-workflows-to-pass-before-merging) and keep the policy file in that central repository, and protect `.contexthoundrc*` and `.houndignore` with CODEOWNERS.
 
 Scanned content (paths, evidence) is rendered as code, so a malicious pull request cannot inject links, HTML or @mentions into the comment. Only comments posted by `github-actions[bot]` are ever edited. Pull requests from forks get a read-only token, so there the Action logs a warning instead of commenting.
 
@@ -308,15 +332,16 @@ Run `hound init` to scaffold a `.contexthoundrc.json`, or create one manually:
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `include` | prompt, Markdown, text, YAML and JSON files, plus `ts tsx mts cts js jsx mjs cjs vue py go rs java kt kts cs php rb swift sh bash hs` | Glob patterns to scan. Run `hound init` to see the full list |
-| `exclude` | dependency, build and virtualenv directories (`node_modules`, `dist`, `build`, `vendor`, `target`, `.venv`, `venv`, `__pycache__`, `.next`, ...), lockfiles, minified JS and ContextHound's own reports | Glob patterns to ignore. Report files written with `--out` are excluded automatically |
+| `include` | prompt, Markdown (`md`, `mdx`), text, YAML and JSON files, coding-agent rules (`*.mdc`, `.cursorrules`, `.windsurfrules`, `.clinerules`), plus `ts tsx mts cts js jsx mjs cjs vue py go rs java kt kts cs php rb swift sh bash hs` | Glob patterns to scan. Dot files and directories (`.github/`, `.claude/`, `.cursor/`) are matched too. Run `hound init` to see the full list |
+| `exclude` | dependency, build, cache and virtualenv directories (`node_modules`, `dist`, `build`, `vendor`, `target`, `.git`, `.venv`, `venv`, `__pycache__`, `.next`, `.cache`, ...), lockfiles, minified JS and ContextHound's own reports | Glob patterns to ignore. Report files written with `--out` are excluded automatically |
 | `threshold` | `60` | Fail if repo score is at or above this value (exit code 2) |
 | `formats` | `["console"]` | Output formats: `console`, `json`, `sarif`, `github-annotations`, `markdown`, `jsonl`, `html`, `csv`, `junit`. `--format` overrides this |
 | `out` | auto | Base path for file output |
 | `verbose` | `false` | Show remediations and confidence per finding |
 | `failOn` | unset | Exit code 3 on first finding of: `critical`, `high`, or `medium` |
 | `maxFindings` | unset | Stop after N findings |
-| `maxFileSize` | `1048576` | Skip files larger than this many bytes (1 MiB). Skipped files are listed on stderr and in the JSON report's `skippedFiles`, so they are never dropped silently. `0` disables the limit. Also `--max-file-size <bytes>` |
+| `maxFileSize` | `1048576` | Files larger than this many bytes (1 MiB) are only partly scanned: their first and last `maxFileSize / 2` bytes, so a payload placed before or after padding is still found. They are listed on stderr and in the JSON report's `skippedFiles`. `0` disables the limit. Also `--max-file-size <bytes>` |
+| `failOnSkipped` | `false` | Fail (exit code 2) when a file over `maxFileSize` was only partly scanned. Also `--fail-on-skipped` |
 | `excludeRules` | `[]` | Rule IDs or prefix globs to skip (e.g. `"CMD-*"`, `"JBK-002"`) |
 | `includeRules` | `[]` | Run only these rule IDs (empty = run all) |
 | `minConfidence` | unset | Skip rules below this confidence: `low`, `medium`, or `high` |
@@ -324,7 +349,10 @@ Run `hound init` to scaffold a `.contexthoundrc.json`, or create one manually:
 | `concurrency` | `8` | Max files processed in parallel |
 | `cache` | `true` | Enable incremental scan cache (`.hound-cache.json`); set `false` or use `--no-cache` to disable |
 | `gitignore` | `true` | Skip files git ignores (nested `.gitignore` files, `.git/info/exclude`, global excludes); tracked files are always scanned. Set `false` or use `--no-gitignore` to scan them |
-| `plugins` | `[]` | Paths to local `.js` rule plugins; each must export a `Rule` or `Rule[]` |
+| `plugins` | `[]` | Paths to local `.js` rule plugins; each must export a `Rule` or `Rule[]`. Loaded only with `--allow-plugins` or `HOUND_ALLOW_PLUGINS=1`, because plugins run code |
+| `houndignore` | `true` | Apply `.houndignore` from the scan directory |
+| `lockedRules` | `[]` | Rule IDs or prefix globs that always run: `excludeRules`, `includeRules`, `minConfidence` and inline suppressions cannot turn them off |
+| `suppressions` | `any` | Which inline suppressions are honoured: `any`, `require-rule` (must name rule IDs), `require-reason` (rule IDs and a `-- reason`) or `none`. Also `--suppressions <mode>` |
 | `baseline` | unset | Path to a previous JSON report; only findings absent from the baseline are reported |
 
 The config file is validated on every run. Unknown options (with a "did you mean" suggestion), wrong types, out-of-range numbers, invalid JSON and a missing `--config` path are all errors (exit code 1) rather than being silently ignored, because an ignored option can quietly disable a CI gate. The `$schema` line gives editors autocomplete and inline validation; keys starting with `_` are allowed for comments.
@@ -345,7 +373,7 @@ Without `--config` or `HOUND_CONFIG`, ContextHound uses the first of these it fi
 | Value | Meaning |
 |-------|---------|
 | `contexthound:recommended` | `failOn: "high"`, `minConfidence: "medium"` |
-| `contexthound:strict` | `failOn: "medium"`, `failFileThreshold: 60` |
+| `contexthound:strict` | `failOn: "medium"`, `failFileThreshold: 60`, `failOnSkipped: true` |
 | `./path/file.json` | A JSON file, relative to the config that extends it |
 | `@scope/pkg/contexthound.json` | A JSON file inside an installed npm package |
 
@@ -355,7 +383,7 @@ Only JSON configs are supported, on purpose: a JavaScript config would run code 
 
 Markdown and text files are split into two groups:
 
-- **Prompt files** get every rule: `*.prompt` and `*.prompt.*` files, files whose name mentions prompt, instruction, system message or persona, files in `prompts/`, `instructions/`, `personas/` or `skills/` folders, and agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`, `*.mdc`, `.cursor/rules/`, `.claude/`, `.github/copilot-instructions.md`, `.github/prompts/`, `llms.txt`, `SKILL.md`).
+- **Prompt files** get every rule (dot paths such as `.claude/` and `.cursor/rules/` are scanned like any other directory): `*.prompt` and `*.prompt.*` files, files whose name mentions prompt, instruction, system message or persona, files in `prompts/`, `instructions/`, `personas/` or `skills/` folders, and agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`, `*.mdc`, `.cursor/rules/`, `.claude/`, `.github/copilot-instructions.md`, `.github/prompts/`, `llms.txt`, `SKILL.md`).
 - **Everything else** (README, changelogs, guides, datasets) is treated as documentation and only gets rules that indicate a real problem in any text: hidden Unicode characters, real secret values, and instructions hidden in HTML comments. A README that mentions an "API key" or quotes an attack phrase is not a finding.
 
 If your prompts live somewhere else, name or place them so they match, or scan them as `.prompt` files.
@@ -371,12 +399,49 @@ All key settings can be overridden at runtime without editing the config file:
 | `HOUND_MIN_CONFIDENCE` | `minConfidence` |
 | `HOUND_VERBOSE` | `verbose` (truthy: `1`, `true`, `yes`) |
 | `HOUND_CONFIG` | path to config file |
+| `HOUND_POLICY` | path to a policy file (`--policy`) |
+| `HOUND_IGNORE_REPO_CONFIG` | `--ignore-repo-config` (truthy: `1`, `true`, `yes`) |
+| `HOUND_ALLOW_PLUGINS` | `--allow-plugins` (truthy: `1`, `true`, `yes`) |
+
+### Scanning untrusted code (pull requests)
+
+When the directory being scanned is untrusted, such as a pull request, everything inside it is attacker input, including its ContextHound settings. Three switches keep the code under review from deciding how it is reviewed:
+
+- **Plugins never load from a config file alone.** They run JavaScript with the scanner's permissions, so only `--allow-plugins` or `HOUND_ALLOW_PLUGINS=1` loads them. A config that names plugins without that prints a warning and the scan goes on without them.
+- **`--ignore-repo-config`** (or `HOUND_IGNORE_REPO_CONFIG=1`) skips the scan directory's `.contexthoundrc.json`, `.contexthoundrc`, `package.json` `"contexthound"` section and `.houndignore`. A config passed with `--config` or `HOUND_CONFIG` is still read, so keep that file outside the scanned code too.
+- **`--policy <file>`** (or `HOUND_POLICY`) applies a policy that the config and command line can only make stricter. The CLI prints every setting the policy changed.
+
+```json
+{
+  "threshold": 60,
+  "failOn": "high",
+  "failFileThreshold": 80,
+  "minConfidence": "medium",
+  "lockedRules": ["JBK-*", "EXF-*", "SKL-*", "MCP-*"],
+  "suppressions": "require-reason",
+  "failOnSkipped": true,
+  "ignoreRepoConfig": true
+}
+```
+
+| Policy key | Effect |
+|------------|--------|
+| `threshold`, `failFileThreshold` | Highest value a config may set |
+| `failOn` | Loosest level a config may set (`medium` is stricter than `high`) |
+| `minConfidence` | Highest value a config may set, so a repository cannot hide lower-confidence rules |
+| `lockedRules` | Rules that always run and cannot be suppressed inline; added to the config's own `lockedRules` |
+| `suppressions` | Loosest suppression mode a config may set |
+| `failOnSkipped` | `true` forces it on |
+| `ignoreRepoConfig` | `true` acts as `--ignore-repo-config` |
+| `houndignore` | `false` never applies `.houndignore` |
+
+Unknown keys and invalid values are an error (exit code 1), so a typo cannot silently weaken the policy.
 
 ### `.houndignore` and `.gitignore`
 
 Files that git ignores are skipped by default. Inside a repository ContextHound asks git, so nested `.gitignore` files, `.git/info/exclude` and your global excludes all apply, and tracked files are always scanned even if they match an ignore pattern. Outside a repository, the scan directory's own `.gitignore` is used. Pass `--no-gitignore` (or set `"gitignore": false`) to scan ignored files too.
 
-A `.houndignore` file in the scan directory adds exclusions without editing `.contexthoundrc.json`. It uses `.gitignore` syntax: `secrets/` skips a directory, `*.test.ts` matches at any depth, `!keep.test.ts` re-includes a file, and lines starting with `#` are comments. It applies even with `--no-gitignore`.
+A `.houndignore` file in the scan directory adds exclusions without editing `.contexthoundrc.json`. It uses `.gitignore` syntax: `secrets/` skips a directory, `*.test.ts` matches at any depth, `!keep.test.ts` re-includes a file, and lines starting with `#` are comments. It applies even with `--no-gitignore`, and is ignored with `"houndignore": false` or `--ignore-repo-config`.
 
 ### Inline suppressions
 
@@ -400,6 +465,17 @@ context.push(doc.metadata.author);
 - `hound-disable-file [RULE...]` anywhere in a file: suppress findings throughout that file (for example a collection of attack samples)
 - Omit rule IDs to suppress **all** rules at that location; list one or more (space/comma separated) to scope it
 - Text after `--` is a free-form justification, surfaced in reports
+
+In code you do not control, a bare `hound-disable-file` is the easiest way to hide a payload. `--suppressions` (or `"suppressions"` in the config or policy) decides which directives count:
+
+| Mode | Honoured |
+|------|----------|
+| `any` (default) | Every directive |
+| `require-rule` | Only directives that list rule IDs |
+| `require-reason` | Only directives that list rule IDs and give a `-- reason` |
+| `none` | No inline suppressions |
+
+Directives that do not qualify are listed on stderr and in the JSON report's `ignoredSuppressions`, and their findings are reported. Rules in `lockedRules` can never be suppressed inline.
 
 Run with `--report-unused-suppressions` to list directives that no longer match any finding, so dead suppressions can be cleaned up:
 
@@ -466,10 +542,15 @@ module.exports = {
 };
 ```
 
-Reference it in `.contexthoundrc.json`:
+Reference it in `.contexthoundrc.json`, then allow plugins when you run the scan:
 ```json
 { "plugins": ["./my-rule.js"] }
 ```
+```bash
+hound scan --allow-plugins     # or HOUND_ALLOW_PLUGINS=1
+```
+
+Plugins are JavaScript and run with your permissions, so a config file can name them but never load them on its own: otherwise a pull request could add a config and a plugin and run code in your CI. Never use `--allow-plugins` when scanning untrusted code. Library callers pass `allowPlugins: true` in the config given to `runScan`.
 
 Plugin rules are subject to the same `excludeRules`, `includeRules`, and `minConfidence` filters as built-in rules. They run on every scanned file, including general documentation; set `docs: false` on a rule to limit it to prompt files and code.
 
@@ -510,6 +591,16 @@ const config = loadConfig(undefined, process.cwd());
 const result = await runScan(process.cwd(), config);
 console.log(result.repoScore, result.passed, result.failures);
 fs.writeFileSync('results.sarif', buildSarifReport(result));
+```
+
+For untrusted code, skip the directory's own config and apply a policy kept elsewhere:
+
+```js
+const { loadConfig, loadPolicy, applyPolicy, runScan } = require('context-hound');
+
+const repoConfig = loadConfig(undefined, prDir, { ignoreRepoConfig: true });
+const { config } = applyPolicy(repoConfig, loadPolicy('/etc/contexthound/policy.json'));
+const result = await runScan(prDir, config); // plugins stay off unless config.allowPlugins is true
 ```
 
 The runtime guard is available as `require('context-hound/runtime')` and the config JSON Schema as `context-hound/schema.json`.
@@ -835,6 +926,7 @@ src/
 │   ├── defaults.ts         # Default include/exclude globs and settings
 │   ├── loader.ts           # Config discovery, extends, env var overrides, option parsing
 │   ├── schema.ts           # Config spec: validator and JSON Schema generator
+│   ├── policy.ts           # Policy files: floors the config can only tighten
 │   └── presets.ts          # Rule presets (--preset)
 ├── scanner/
 │   ├── discover.ts         # File discovery, .gitignore and .houndignore

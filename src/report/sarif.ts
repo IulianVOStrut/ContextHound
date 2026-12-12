@@ -65,7 +65,7 @@ interface SarifInvocation {
   toolExecutionNotifications: {
     level: string;
     message: { text: string };
-    locations?: { physicalLocation: { artifactLocation: { uri: string; uriBaseId: string } } }[];
+    locations?: { physicalLocation: { artifactLocation: { uri: string; uriBaseId: string }; region?: { startLine: number } } }[];
   }[];
 }
 
@@ -181,9 +181,20 @@ export function buildSarifReport(result: ScanResult, rules: readonly Rule[] = al
 
   const notifications: SarifInvocation['toolExecutionNotifications'] = (result.skippedFiles ?? []).map(s => ({
     level: 'warning',
-    message: { text: `Skipped ${s.file}: ${s.size} bytes is over the maxFileSize limit.` },
+    message: {
+      text: s.scannedBytes !== undefined
+        ? `Partly scanned ${s.file}: ${s.size} bytes is over the maxFileSize limit, so only the first and last ${s.scannedBytes} bytes were scanned.`
+        : `Skipped ${s.file}: ${s.size} bytes is over the maxFileSize limit.`,
+    },
     locations: [{ physicalLocation: { artifactLocation: { uri: s.file.replace(/\\/g, '/'), uriBaseId: '%SRCROOT%' } } }],
   }));
+  for (const i of result.ignoredSuppressions ?? []) {
+    notifications.push({
+      level: 'warning',
+      message: { text: `Ignored the inline suppression at ${i.file}:${i.line} (${i.why}).` },
+      locations: [{ physicalLocation: { artifactLocation: { uri: i.file.replace(/\\/g, '/'), uriBaseId: '%SRCROOT%' }, region: { startLine: i.line } } }],
+    });
+  }
   if (result.suppressedCount) {
     notifications.push({
       level: 'note',

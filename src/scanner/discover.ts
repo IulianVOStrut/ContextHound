@@ -52,8 +52,9 @@ function gitIgnored(cwd: string, rels: string[]): Set<string> {
 
 /**
  * Absolute paths of the files to scan: `include` minus `exclude`, minus
- * anything matched by `.houndignore` and, unless `config.gitignore` is false,
- * anything git ignores.
+ * anything matched by `.houndignore` (unless `config.houndignore` is false)
+ * and, unless `config.gitignore` is false, anything git ignores. Dot files
+ * and directories are included.
  */
 export async function discoverFiles(cwd: string, config: AuditConfig): Promise<string[]> {
   const root = path.resolve(cwd);
@@ -63,10 +64,14 @@ export async function discoverFiles(cwd: string, config: AuditConfig): Promise<s
     absolute: true,
     followSymbolicLinks: false,
     onlyFiles: true,
+    // Agent instructions live in dot paths (.cursor/rules, .claude/commands,
+    // .github/copilot-instructions.md, .cursorrules). Without this, `**`
+    // never matches them and an attacker's favourite files go unscanned.
+    dot: true,
   });
 
   const rels = files.map(f => toPosix(path.relative(root, f)));
-  const skip = houndIgnored(root, rels);
+  const skip = config.houndignore === false ? new Set<string>() : houndIgnored(root, rels);
   if (config.gitignore !== false) {
     for (const r of gitIgnored(root, rels.filter(r => !skip.has(r)))) skip.add(r);
   }

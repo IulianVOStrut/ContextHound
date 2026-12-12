@@ -7,6 +7,59 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ## [Unreleased]
 
+### Security
+
+These changes stop the code being scanned from controlling the scanner. Some
+are deliberate behaviour changes; see "Upgrading" below.
+
+- **Plugins no longer load from a config file alone.** A `.contexthoundrc.json`
+  inside the scanned repository could name a `.js` plugin and have it run with
+  the scanner's permissions, for example with the write token of a
+  `pull_request_target` workflow. Plugins now load only with `--allow-plugins`,
+  `HOUND_ALLOW_PLUGINS=1` or, for library callers, `allowPlugins: true`. The
+  Action has an `allow-plugins` input (default `false`) and refuses it on
+  `pull_request_target`. `hound fix` never loads plugins.
+- **`--ignore-repo-config`** (`HOUND_IGNORE_REPO_CONFIG=1`, Action input
+  `trust-repo-config: false`) skips the scanned directory's own config file and
+  `.houndignore`, so a pull request cannot set `excludeRules: ["*"]`,
+  `threshold: 100` or ignore its own files to pass the gate.
+- **Policy files** (`--policy`, `HOUND_POLICY`, Action input `policy`): a JSON
+  file kept outside the scanned code that the config and command line can only
+  make stricter: maximum `threshold`, `failFileThreshold` and `minConfidence`,
+  minimum `failOn` and `suppressions`, `lockedRules`, `failOnSkipped`,
+  `ignoreRepoConfig` and `houndignore`. Every setting it changes is printed.
+- **`lockedRules`**: rules that always run. `excludeRules`, `includeRules`,
+  `minConfidence` and inline suppressions cannot turn them off.
+- **Suppression modes** (`suppressions`, `--suppressions`, Action input
+  `suppressions`): `any` (default), `require-rule`, `require-reason` or `none`.
+  Directives that do not qualify are reported in `ignoredSuppressions` (JSON),
+  as SARIF notifications and on stderr, and their findings stay.
+- **Coding-agent instruction files in dot paths are scanned.** Discovery never
+  matched dot files or directories, so `.claude/commands/`, `.cursor/rules/*.mdc`,
+  `.github/copilot-instructions.md`, `.github/prompts/`, `.cursorrules`,
+  `.windsurfrules` and `.clinerules` were not scanned even though they were
+  classified as prompt files. Dot paths are now matched, `*.mdc`, `*.mdx` and
+  the extensionless rules files are in the default `include`, and common tool
+  caches (`.cache`, `.yarn`, `.gradle`, `.terraform`, ...) are in the default
+  `exclude`.
+- **Padding a file past `maxFileSize` no longer hides it.** Oversized files are
+  scanned at their first and last `maxFileSize / 2` bytes, with real line
+  numbers, instead of being skipped. They are still listed in `skippedFiles`
+  (now with `scannedBytes`), and the new `failOnSkipped` option
+  (`--fail-on-skipped`, Action input `fail-on-skipped`) fails the scan with exit
+  code 2 when any file was only partly scanned. `contexthound:strict` turns it on.
+- The Action passes `--no-cache`, so no cache file is read from or written into
+  the checked-out code, and clears any inherited `HOUND_ALLOW_PLUGINS`.
+
+### Upgrading
+
+- If you use plugins, add `--allow-plugins` (or `HOUND_ALLOW_PLUGINS=1`, or the
+  Action's `allow-plugins: true`). Without it the scan warns and skips them.
+- Scans now include dot paths, so `.github/` YAML and agent rules files may
+  produce new findings. Exclude paths you do not want scanned in `exclude`.
+- Files over `maxFileSize` may now produce findings from their head and tail.
+- `contexthound:strict` now fails when a file is only partly scanned.
+
 ---
 
 ## [2.2.2] - 2026-09-30

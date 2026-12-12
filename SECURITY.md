@@ -4,7 +4,8 @@
 
 | Version | Supported |
 |---------|-----------|
-| 1.x     | Yes       |
+| 2.x     | Yes       |
+| 1.x     | No        |
 
 ## Reporting a Vulnerability
 
@@ -26,6 +27,7 @@ This tool runs entirely offline and makes no network requests at runtime. The ma
 
 - **False negatives**: a prompt with a real injection risk is not flagged. Please report these so the rules can be improved.
 - **Supply chain**: vulnerabilities in npm dependencies. Dependabot is enabled on this repo and PRs are raised automatically for dependency updates.
+- **Scan integrity**: anything that lets the code being scanned run code in the scanner, or pass a gate it should fail when scanned with `--ignore-repo-config` and a policy. See "Scanning untrusted code" in the README.
 
 ## Out of Scope
 

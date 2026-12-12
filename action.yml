@@ -11,10 +11,16 @@ branding:
 #     with:
 #       fail-on: high
 #       comment: true   # needs pull-requests: write
+#       trust-repo-config: false   # recommended when scanning pull requests
 #
 # Every input reaches the shell through env: and is validated, never
 # interpolated into a script, so callers can safely pass values derived from
 # pull request metadata.
+#
+# The scanned code is untrusted: plugins named in its config never load unless
+# allow-plugins is true (refused on pull_request_target), and with
+# trust-repo-config: false its .contexthoundrc.json and .houndignore are not
+# read, so a pull request cannot loosen the gate that reviews it.
 
 inputs:
   version:
@@ -69,6 +75,26 @@ inputs:
     description: 'Token used to post the pull request comment.'
     required: false
     default: ${{ github.token }}
+  trust-repo-config:
+    description: 'Read the scanned directory''s .contexthoundrc.json, package.json "contexthound" section and .houndignore. Set to false when scanning pull requests, so the code under review cannot loosen its own gate. The config input is always read.'
+    required: false
+    default: 'true'
+  policy:
+    description: 'Path to a policy file that the config can only make stricter (thresholds, locked rules, suppression mode). Keep it outside the code being scanned.'
+    required: false
+    default: ''
+  suppressions:
+    description: 'Which inline hound-disable comments are honoured: any, require-rule, require-reason or none. Empty uses the config file.'
+    required: false
+    default: ''
+  fail-on-skipped:
+    description: 'Fail when a file over the maxFileSize limit was only partly scanned (its first and last bytes).'
+    required: false
+    default: 'false'
+  allow-plugins:
+    description: 'Load the JavaScript rule plugins named in the config. Plugins run code with this job''s permissions; refused on pull_request_target.'
+    required: false
+    default: 'false'
 
 outputs:
   score:
@@ -123,9 +149,16 @@ runs:
         PRESET: ${{ inputs.preset }}
         SARIF_OUT: ${{ inputs.sarif-out }}
         COMMENT: ${{ inputs.comment }}
+        TRUST_REPO_CONFIG: ${{ inputs.trust-repo-config }}
+        POLICY: ${{ inputs.policy }}
+        SUPPRESSIONS: ${{ inputs.suppressions }}
+        FAIL_ON_SKIPPED: ${{ inputs.fail-on-skipped }}
+        ALLOW_PLUGINS: ${{ inputs.allow-plugins }}
       run: |
         set -uo pipefail
         fail() { echo "::error::$1"; exit 1; }
+        # Only the allow-plugins input may allow plugins, not an inherited env var.
+        unset HOUND_ALLOW_PLUGINS
 
         [[ -z "$THRESHOLD" || "$THRESHOLD" =~ ^[0-9]{1,3}$ ]] || fail "threshold must be a number from 0 to 100"
         [[ -z "$FAIL_ON" || "$FAIL_ON" =~ ^(critical|high|medium)$ ]] || fail "fail-on must be critical, high or medium"
@@ -134,15 +167,32 @@ runs:
         [[ -z "$DIFF_REF" || "$DIFF_REF" != -* ]] || fail "diff must be a git ref, not an option"
         [[ -n "$SARIF_OUT" ]] || fail "sarif-out must not be empty"
         [[ "$COMMENT" =~ ^(true|false)$ ]] || fail "comment must be true or false"
+        [[ "$TRUST_REPO_CONFIG" =~ ^(true|false)$ ]] || fail "trust-repo-config must be true or false"
+        [[ "$FAIL_ON_SKIPPED" =~ ^(true|false)$ ]] || fail "fail-on-skipped must be true or false"
+        [[ "$ALLOW_PLUGINS" =~ ^(true|false)$ ]] || fail "allow-plugins must be true or false"
+        [[ -z "$SUPPRESSIONS" || "$SUPPRESSIONS" =~ ^(any|require-rule|require-reason|none)$ ]] || fail "suppressions must be any, require-rule, require-reason or none"
+        if [[ "$GITHUB_EVENT_NAME" == "pull_request_target" ]]; then
+          # pull_request_target runs with a write token and secrets. Plugins
+          # from a checked-out pull request would run with them.
+          [[ "$ALLOW_PLUGINS" == "false" ]] || fail "allow-plugins is refused on pull_request_target: plugins from the pull request would run with a write token"
+          [[ "$TRUST_REPO_CONFIG" == "false" ]] || echo "::warning::On pull_request_target, set trust-repo-config: false if you check out the pull request, or its config can loosen the scan."
+        fi
 
         base="$RUNNER_TEMP/contexthound-results"
-        args=(scan --dir "$SCAN_DIR" --format console,sarif,json --out "$base")
+        # --no-cache: a CI checkout is fresh, and the cache file must not be
+        # written into (or read from) the code under review.
+        args=(scan --dir "$SCAN_DIR" --format console,sarif,json --out "$base" --no-cache)
         [[ -n "$CONFIG" ]] && args+=(--config "$CONFIG")
         [[ -n "$THRESHOLD" ]] && args+=(--threshold "$THRESHOLD")
         [[ -n "$FAIL_ON" ]] && args+=(--fail-on "$FAIL_ON")
         [[ -n "$MIN_CONFIDENCE" ]] && args+=(--min-confidence "$MIN_CONFIDENCE")
         [[ -n "$DIFF_REF" ]] && args+=(--diff "$DIFF_REF")
         [[ -n "$PRESET" ]] && args+=(--preset "$PRESET")
+        [[ -n "$POLICY" ]] && args+=(--policy "$POLICY")
+        [[ -n "$SUPPRESSIONS" ]] && args+=(--suppressions "$SUPPRESSIONS")
+        [[ "$TRUST_REPO_CONFIG" == "false" ]] && args+=(--ignore-repo-config)
+        [[ "$FAIL_ON_SKIPPED" == "true" ]] && args+=(--fail-on-skipped)
+        [[ "$ALLOW_PLUGINS" == "true" ]] && args+=(--allow-plugins)
 
         "$HOUND" "${args[@]}"
         code=$?

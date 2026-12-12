@@ -135,7 +135,7 @@
       "type": "string"
     },
     "plugins": {
-      "description": "Paths to local .js files exporting a Rule or Rule[].",
+      "description": "Paths to local .js files exporting a Rule or Rule[]. Loaded only with --allow-plugins or HOUND_ALLOW_PLUGINS=1, because plugins run code.",
       "type": "array",
       "items": {
         "type": "string"
@@ -158,6 +158,30 @@
     },
     "gitignore": {
       "description": "Skip files ignored by git (.gitignore, .git/info/exclude). Default true.",
+      "type": "boolean"
+    },
+    "houndignore": {
+      "description": "Apply .houndignore from the scan directory. Default true.",
+      "type": "boolean"
+    },
+    "lockedRules": {
+      "description": "Rule IDs or prefix globs that always run: excludeRules, includeRules, minConfidence and inline suppressions cannot turn them off.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "suppressions": {
+      "description": "Which inline hound-disable comments are honoured: any, require-rule (must name rule IDs), require-reason (rule IDs and a \"-- reason\") or none. Default any.",
+      "enum": [
+        "any",
+        "require-rule",
+        "require-reason",
+        "none"
+      ]
+    },
+    "failOnSkipped": {
+      "description": "Fail (exit 2) when a file over maxFileSize was only partly scanned.",
       "type": "boolean"
     }
   },

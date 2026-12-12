@@ -27,7 +27,7 @@ export interface HoundCache {
 // invalidates stale findings rather than silently serving them from mtime alone.
 export function computeCacheSignature(
   rules: Rule[],
-  config: Pick<AuditConfig, 'includeRules' | 'excludeRules' | 'minConfidence'>,
+  config: Pick<AuditConfig, 'includeRules' | 'excludeRules' | 'minConfidence' | 'lockedRules' | 'maxFileSize'>,
 ): string {
   const hash = crypto.createHash('sha256');
   // The tool version covers changes outside rule code (extraction, file
@@ -45,7 +45,10 @@ export function computeCacheSignature(
   hash.update('config ');
   hash.update(`inc:${[...(config.includeRules ?? [])].sort().join(',')} `);
   hash.update(`exc:${[...(config.excludeRules ?? [])].sort().join(',')} `);
-  hash.update(`minc:${config.minConfidence ?? ''}`);
+  hash.update(`minc:${config.minConfidence ?? ''} `);
+  hash.update(`lock:${[...(config.lockedRules ?? [])].sort().join(',')} `);
+  // Oversized files are scanned in head and tail windows sized from maxFileSize.
+  hash.update(`max:${config.maxFileSize ?? 'default'}`);
   return `${CACHE_FORMAT_VERSION}-${hash.digest('hex').slice(0, 16)}`;
 }
 

@@ -287,7 +287,7 @@ module.exports = {
   });
 
   it('loads plugin and fires custom rule', () => {
-    const result = spawnSync('node', [CLI, 'scan', '--dir', tmpDir, '--verbose'], {
+    const result = spawnSync('node', [CLI, 'scan', '--dir', tmpDir, '--verbose', '--allow-plugins'], {
       encoding: 'utf8',
       cwd: tmpDir,
     });
@@ -295,7 +295,7 @@ module.exports = {
   });
 
   it('custom rule contributes to scan failure', () => {
-    const result = spawnSync('node', [CLI, 'scan', '--dir', tmpDir], {
+    const result = spawnSync('node', [CLI, 'scan', '--dir', tmpDir, '--allow-plugins'], {
       encoding: 'utf8',
       cwd: tmpDir,
     });

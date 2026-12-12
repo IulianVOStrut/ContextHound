@@ -1,5 +1,5 @@
 import fs from 'fs';
-import type { Finding } from '../types.js';
+import type { Finding, IgnoredSuppression, SuppressionMode } from '../types.js';
 
 // ── Inline suppression directives ─────────────────────────────────────────────
 //
@@ -84,6 +84,27 @@ export function parseSuppressions(content: string): SuppressionDirective[] {
   return directives;
 }
 
+/**
+ * Split directives into those the suppression mode honours and those it
+ * ignores (with the reason). `require-reason` implies `require-rule`: a
+ * blanket "disable everything" comment is what an attacker would write.
+ */
+export function filterSuppressions(
+  directives: SuppressionDirective[],
+  mode: SuppressionMode = 'any',
+): { honoured: SuppressionDirective[]; ignored: Array<{ directive: SuppressionDirective; why: IgnoredSuppression['why'] }> } {
+  if (mode === 'any') return { honoured: directives, ignored: [] };
+  const honoured: SuppressionDirective[] = [];
+  const ignored: Array<{ directive: SuppressionDirective; why: IgnoredSuppression['why'] }> = [];
+  for (const d of directives) {
+    if (mode === 'none') ignored.push({ directive: d, why: 'suppressions-disabled' });
+    else if (d.ruleIds === null) ignored.push({ directive: d, why: 'missing-rule-ids' });
+    else if (mode === 'require-reason' && !d.reason) ignored.push({ directive: d, why: 'missing-reason' });
+    else honoured.push(d);
+  }
+  return { honoured, ignored };
+}
+
 function findSuppressor(
   directives: SuppressionDirective[],
   line: number,
@@ -109,13 +130,15 @@ export interface SuppressionResult {
 export function applySuppressions(
   findings: Finding[],
   directives: SuppressionDirective[],
+  isLocked: (ruleId: string) => boolean = () => false,
 ): SuppressionResult {
   if (directives.length === 0) return { kept: findings, suppressedCount: 0 };
 
   const kept: Finding[] = [];
   let suppressedCount = 0;
   for (const f of findings) {
-    const d = findSuppressor(directives, f.lineStart, f.id);
+    // Locked rules cannot be silenced from inside the file under review.
+    const d = isLocked(f.id) ? null : findSuppressor(directives, f.lineStart, f.id);
     if (d) {
       d.used = true;
       suppressedCount++;

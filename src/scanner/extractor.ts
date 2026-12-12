@@ -190,7 +190,7 @@ export function isPromptTextFile(filePath: string): boolean {
 
 function isRawPromptFile(filePath: string): boolean {
   const ext = path.extname(filePath).toLowerCase();
-  return ['.prompt', '.txt', '.md'].includes(ext);
+  return ['.prompt', '.txt', '.md', '.mdx'].includes(ext);
 }
 
 export function extractPrompts(filePath: string, preloaded?: string): ExtractedPrompt[] {

@@ -7,6 +7,8 @@ export const OUTPUT_FORMATS = [
 ] as const;
 export const FAIL_ON_LEVELS = ['critical', 'high', 'medium'] as const;
 export const CONFIDENCE_LEVELS = ['low', 'medium', 'high'] as const;
+/** Inline suppression modes, loosest first. */
+export const SUPPRESSION_MODES = ['any', 'require-rule', 'require-reason', 'none'] as const;
 
 export type FieldSpec =
   | { kind: 'string'; description: string }
@@ -36,10 +38,14 @@ export const CONFIG_FIELDS: Record<string, FieldSpec> = {
   concurrency: { kind: 'integer', min: 1, max: 256, description: 'Maximum files processed in parallel.' },
   cache: { kind: 'boolean', description: 'Use the incremental scan cache (.hound-cache.json).' },
   baseline: { kind: 'string', description: 'Path to a previous JSON report; only new findings are reported.' },
-  plugins: { kind: 'string[]', description: 'Paths to local .js files exporting a Rule or Rule[].' },
+  plugins: { kind: 'string[]', description: 'Paths to local .js files exporting a Rule or Rule[]. Loaded only with --allow-plugins or HOUND_ALLOW_PLUGINS=1, because plugins run code.' },
   diff: { kind: 'string|true', description: 'Scan only files changed vs. this git ref (true means origin/main).' },
   reportUnusedSuppressions: { kind: 'boolean', description: 'List inline suppression comments that matched no finding.' },
   gitignore: { kind: 'boolean', description: 'Skip files ignored by git (.gitignore, .git/info/exclude). Default true.' },
+  houndignore: { kind: 'boolean', description: 'Apply .houndignore from the scan directory. Default true.' },
+  lockedRules: { kind: 'string[]', description: 'Rule IDs or prefix globs that always run: excludeRules, includeRules, minConfidence and inline suppressions cannot turn them off.' },
+  suppressions: { kind: 'enum', values: SUPPRESSION_MODES, description: 'Which inline hound-disable comments are honoured: any, require-rule (must name rule IDs), require-reason (rule IDs and a "-- reason") or none. Default any.' },
+  failOnSkipped: { kind: 'boolean', description: 'Fail (exit 2) when a file over maxFileSize was only partly scanned.' },
 };
 
 function describe(value: unknown): string {

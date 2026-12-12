@@ -8,10 +8,17 @@ export const DEFAULT_INCLUDE_GLOBS: string[] = [
   '**/*.prompt',
   '**/*.prompt.*',
   '**/*.md',
+  '**/*.mdx',
   '**/*.txt',
   '**/*.yaml',
   '**/*.yml',
   '**/*.json',
+  // Coding-agent rules and instructions (dot paths are scanned too, so
+  // .cursor/rules, .claude/commands and .github/*.md are covered)
+  '**/*.mdc',
+  '**/.cursorrules',
+  '**/.windsurfrules',
+  '**/.clinerules',
   // JavaScript / TypeScript
   '**/*.ts',
   '**/*.tsx',
@@ -59,13 +66,30 @@ export const DEFAULT_EXCLUDE_GLOBS: string[] = [
   '**/.tox/**',
   '**/.next/**',
   '**/.nuxt/**',
+  // Tool caches that only exist because dot paths are scanned
+  '**/.cache/**',
+  '**/.yarn/**',
+  '**/.pnpm-store/**',
+  '**/.npm/**',
+  '**/.gradle/**',
+  '**/.terraform/**',
+  '**/.mypy_cache/**',
+  '**/.pytest_cache/**',
+  '**/.ruff_cache/**',
+  '**/.turbo/**',
+  '**/.svelte-kit/**',
+  '**/.parcel-cache/**',
+  '**/.angular/**',
   // ContextHound's own outputs, so a rescan does not flag the previous report
   '**/.hound-cache.json',
   '**/hound-results.json',
   '**/hound-report.*',
 ];
 
-/** 1 MiB. Larger files are almost always generated data, lockfiles or bundles. */
+/**
+ * 1 MiB. Larger files are almost always generated data, lockfiles or bundles,
+ * so only their first and last 512 KiB are scanned.
+ */
 export const DEFAULT_MAX_FILE_SIZE = 1024 * 1024;
 
 export const DEFAULT_CONFIG: AuditConfig = {

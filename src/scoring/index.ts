@@ -1,4 +1,4 @@
-import type { Finding, FileResult, ScanResult, ScanFailure, Severity, AuditConfig, Confidence } from '../types.js';
+import type { Finding, FileResult, ScanResult, ScanFailure, Severity, AuditConfig, Confidence, SkippedFile } from '../types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 import { allRules, ruleToFinding, scoreMitigations, mitigationReductionFor } from '../rules/index.js';
 import type { Rule } from '../rules/index.js';
@@ -25,16 +25,21 @@ function reportRuleError(ruleId: string, filePath: string, err: unknown): void {
   console.warn(`Warning: rule ${ruleId} failed on ${filePath} and was skipped: ${msg}`);
 }
 
-function matchesFilter(id: string, pattern: string): boolean {
+export function matchesFilter(id: string, pattern: string): boolean {
   return pattern.endsWith('*')
     ? id.startsWith(pattern.slice(0, -1))
     : id === pattern;
 }
 
+/** True when `id` matches one of the lockedRules patterns. */
+export function isLockedRule(id: string, lockedRules: readonly string[] | undefined): boolean {
+  return !!lockedRules?.some(p => matchesFilter(id, p));
+}
+
 export function analyzePrompt(
   prompts: ExtractedPrompt[],
   filePath: string,
-  config?: Pick<AuditConfig, 'excludeRules' | 'includeRules' | 'minConfidence'>,
+  config?: Pick<AuditConfig, 'excludeRules' | 'includeRules' | 'minConfidence' | 'lockedRules'>,
   extraRules?: Rule[]
 ): Finding[] {
   const findings: Finding[] = [];
@@ -52,12 +57,15 @@ export function analyzePrompt(
       // Plugin rules predate the flag, so they keep running everywhere unless
       // they opt out with `docs: false`.
       if (prompt.context === 'doc' && !(rule.docs ?? pluginRules.has(rule))) continue;
-      // Apply rule filters
-      if (config?.excludeRules?.some(p => matchesFilter(rule.id, p))) continue;
-      if (config?.includeRules?.length &&
-          !config.includeRules.some(p => matchesFilter(rule.id, p))) continue;
-      if (config?.minConfidence) {
-        if (confidenceOrder.indexOf(rule.confidence) < confidenceOrder.indexOf(config.minConfidence)) continue;
+      // Apply rule filters. Locked rules ignore them: a policy locks rules so
+      // that a repository's own config cannot switch them off.
+      if (!isLockedRule(rule.id, config?.lockedRules)) {
+        if (config?.excludeRules?.some(p => matchesFilter(rule.id, p))) continue;
+        if (config?.includeRules?.length &&
+            !config.includeRules.some(p => matchesFilter(rule.id, p))) continue;
+        if (config?.minConfidence) {
+          if (confidenceOrder.indexOf(rule.confidence) < confidenceOrder.indexOf(config.minConfidence)) continue;
+        }
       }
 
       let matches: ReturnType<Rule['check']>;
@@ -123,7 +131,8 @@ export function scoreRepo(fileScores: number[]): number {
 
 export function buildScanResult(
   fileResults: FileResult[],
-  config: AuditConfig
+  config: AuditConfig,
+  skippedFiles?: SkippedFile[],
 ): ScanResult {
   const allFindings = fileResults.flatMap(f => f.findings);
 
@@ -152,6 +161,13 @@ export function buildScanResult(
     failures.push({
       kind: 'file-threshold',
       message: `${overFileThreshold.length} file(s) at or above the file threshold of ${config.failFileThreshold} (highest: ${worst.file} with ${worst.fileScore})`,
+    });
+  }
+
+  if (config.failOnSkipped && skippedFiles?.length) {
+    failures.push({
+      kind: 'skipped',
+      message: `${skippedFiles.length} file(s) over the maxFileSize limit were only partly scanned (failOnSkipped)`,
     });
   }
 

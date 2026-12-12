@@ -4,7 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import { loadConfig, ConfigError, parseEnumOption, parseIntegerOption } from './config/loader.js';
 import { computeFixes, applyFixes } from './fix.js';
-import { OUTPUT_FORMATS, FAIL_ON_LEVELS, CONFIDENCE_LEVELS } from './config/schema.js';
+import { OUTPUT_FORMATS, FAIL_ON_LEVELS, CONFIDENCE_LEVELS, SUPPRESSION_MODES } from './config/schema.js';
+import { loadPolicy, applyPolicy } from './config/policy.js';
 import { runScan } from './scanner/pipeline.js';
 import { discoverFiles } from './scanner/discover.js';
 import { resolveDiffRef } from './scanner/gitDiff.js';
@@ -154,7 +155,8 @@ program
     const cwd = path.resolve(opts.dir);
     let config: AuditConfig;
     try {
-      config = buildConfig({ config: opts.config }, cwd);
+      // fix only applies built-in fixes, so it never needs plugins.
+      config = { ...buildConfig({ config: opts.config }, cwd).config, allowPlugins: false };
     } catch (err) {
       if (err instanceof ConfigError) {
         console.error(`Error: ${err.message}`);
@@ -213,6 +215,11 @@ program
   .option('--report-unused-suppressions', 'List inline suppression comments that matched no finding')
   .option('--preset <names>', 'Enable a curated rule bundle (comma-separated): ' + Object.keys(PRESETS).join(', '))
   .option('--list-presets', 'Print available rule presets and exit')
+  .option('--allow-plugins', 'Load the plugins named in the config (they run code; also HOUND_ALLOW_PLUGINS=1)')
+  .option('--ignore-repo-config', 'Do not read the scanned directory\'s config file or .houndignore (for untrusted code such as pull requests; also HOUND_IGNORE_REPO_CONFIG=1)')
+  .option('--policy <path>', 'Policy file the config can only make stricter (also HOUND_POLICY)')
+  .option('--suppressions <mode>', 'Inline suppressions honoured: any|require-rule|require-reason|none')
+  .option('--fail-on-skipped', 'Fail (exit 2) when a file over --max-file-size was only partly scanned')
   .action(async (opts: {
     config?: string;
     format?: string;
@@ -235,6 +242,11 @@ program
     reportUnusedSuppressions?: boolean;
     preset?: string;
     listPresets?: boolean;
+    allowPlugins?: boolean;
+    ignoreRepoConfig?: boolean;
+    policy?: string;
+    suppressions?: string;
+    failOnSkipped?: boolean;
   }) => {
     // ── --list-presets ────────────────────────────────────────────────────
     if (opts.listPresets) {
@@ -272,8 +284,9 @@ program
     const cwd = opts.dir ? path.resolve(opts.dir) : process.cwd();
 
     let config: AuditConfig;
+    let policyChanges: string[];
     try {
-      config = buildConfig(opts, cwd);
+      ({ config, policyChanges } = buildConfig(opts, cwd));
     } catch (err) {
       if (err instanceof ConfigError) {
         console.error(`Error: ${err.message}`);
@@ -308,12 +321,17 @@ program
       }
     }
 
+    // The policy is the gate's source of truth, so always say what it changed.
+    for (const change of policyChanges) status(`Policy: ${change}`);
+
     if (config.verbose) {
       status(`Scanning: ${cwd}`);
       status(`Threshold: ${config.threshold}`);
       status(`Formats: ${config.formats.join(', ')}`);
       if (config.cache !== false) status('Cache: enabled (.hound-cache.json)');
-      if (config.plugins?.length) status(`Plugins: ${config.plugins.join(', ')}`);
+      if (config.plugins?.length && config.allowPlugins) status(`Plugins: ${config.plugins.join(', ')}`);
+      if (config.lockedRules?.length) status(`Locked rules: ${config.lockedRules.join(', ')}`);
+      if (config.suppressions && config.suppressions !== 'any') status(`Suppressions: ${config.suppressions}`);
       if (config.baseline) status(`Baseline: ${config.baseline}`);
       if (config.diff) status(`Diff: changed files vs. ${config.diff}`);
     }
@@ -394,8 +412,17 @@ function emitReports(result: ScanResult, config: AuditConfig, cwd: string, statu
   // and so padding a file past the limit cannot silently hide it.
   if (result.skippedFiles?.length) {
     const limit = config.maxFileSize ?? DEFAULT_MAX_FILE_SIZE;
-    console.warn(`Skipped ${result.skippedFiles.length} file(s) larger than ${limit} bytes (raise with --max-file-size):`);
+    console.warn(
+      `Partly scanned ${result.skippedFiles.length} file(s) larger than ${limit} bytes: only the first and last ` +
+      `${Math.floor(limit / 2)} bytes were read (raise with --max-file-size, fail the scan with --fail-on-skipped):`,
+    );
     for (const s of result.skippedFiles) console.warn(`  ${toTerminalSafe(s.file)} (${s.size} bytes)`);
+  }
+
+  if (result.ignoredSuppressions?.length) {
+    const why = { 'suppressions-disabled': 'suppressions are disabled', 'missing-rule-ids': 'no rule IDs', 'missing-reason': 'no "-- reason"' };
+    console.warn(`Ignored ${result.ignoredSuppressions.length} inline suppression(s) (suppressions: ${config.suppressions}):`);
+    for (const i of result.ignoredSuppressions) console.warn(`  ${toTerminalSafe(i.file)}:${i.line}  ${why[i.why]}`);
   }
 
   if (result.suppressedCount) {
@@ -537,11 +564,27 @@ interface ScanOptions {
   minConfidence?: string;
   diff?: string | boolean;
   reportUnusedSuppressions?: boolean;
+  allowPlugins?: boolean;
+  ignoreRepoConfig?: boolean;
+  policy?: string;
+  suppressions?: string;
+  failOnSkipped?: boolean;
 }
 
-/** Merge config file, env vars and CLI flags (CLI wins), validating every flag. */
-function buildConfig(opts: ScanOptions, cwd: string): AuditConfig {
-  const fileConfig = loadConfig(opts.config, cwd);
+function envFlag(name: string): boolean {
+  const v = process.env[name]?.toLowerCase();
+  return v === '1' || v === 'true' || v === 'yes';
+}
+
+/**
+ * Merge config file, env vars and CLI flags (CLI wins), validating every flag,
+ * then tighten the result to the policy, if there is one.
+ */
+function buildConfig(opts: ScanOptions, cwd: string): { config: AuditConfig; policyChanges: string[] } {
+  const policyPath = opts.policy ?? process.env.HOUND_POLICY;
+  const policy = policyPath ? loadPolicy(path.resolve(policyPath)) : undefined;
+  const ignoreRepoConfig = Boolean(opts.ignoreRepoConfig || envFlag('HOUND_IGNORE_REPO_CONFIG') || policy?.ignoreRepoConfig);
+  const fileConfig = loadConfig(opts.config, cwd, { ignoreRepoConfig });
 
   let formats = fileConfig.formats;
   if (opts.format !== undefined) {
@@ -553,7 +596,7 @@ function buildConfig(opts: ScanOptions, cwd: string): AuditConfig {
   const int = (flag: string, value: string | undefined, min: number, max?: number) =>
     value === undefined ? undefined : parseIntegerOption(flag, value, min, max);
 
-  return {
+  const config: AuditConfig = {
     ...fileConfig,
     formats,
     threshold: int('--threshold', opts.threshold, 0, 100) ?? fileConfig.threshold,
@@ -574,7 +617,16 @@ function buildConfig(opts: ScanOptions, cwd: string): AuditConfig {
       : fileConfig.minConfidence,
     reportUnusedSuppressions: opts.reportUnusedSuppressions ?? fileConfig.reportUnusedSuppressions,
     diff: resolveDiffRef(opts.diff) ?? fileConfig.diff,
+    // Only the person running the scan can allow plugins, never a config file.
+    allowPlugins: Boolean(opts.allowPlugins || envFlag('HOUND_ALLOW_PLUGINS')),
+    suppressions: opts.suppressions !== undefined
+      ? parseEnumOption('--suppressions', opts.suppressions, SUPPRESSION_MODES)
+      : fileConfig.suppressions,
+    failOnSkipped: opts.failOnSkipped || fileConfig.failOnSkipped,
   };
+  if (!policy) return { config, policyChanges: [] };
+  const tightened = applyPolicy(config, policy);
+  return { config: tightened.config, policyChanges: tightened.changes };
 }
 
 program.parse(process.argv);
