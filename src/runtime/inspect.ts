@@ -1,4 +1,5 @@
 import type { ExtractedPrompt } from '../scanner/extractor.js';
+import { normalise } from '../scanner/extractor.js';
 import { analyzePrompt, combineRisk, scoreLabel } from '../scoring/index.js';
 import type { Rule } from '../rules/index.js';
 import type { AuditConfig, Confidence } from '../types.js';
@@ -17,16 +18,60 @@ import type {
  */
 export const RUNTIME_DEFAULT_RULES = ['JBK-*', 'ENC-*', 'EXF-002', 'EXF-007', 'EXF-008', 'INJ-006'];
 
-/** Flatten ContentPart[] or a plain string into a single text string. */
-function extractText(content: string | ContentPart[]): string {
+/**
+ * The policy used when createGuard() is given none: block critical findings
+ * and warn on high ones. A guard that never blocks must be asked for (`{}`).
+ */
+export const DEFAULT_GUARD_POLICY: Readonly<GuardPolicy> = Object.freeze({ critical: 'block', high: 'warn' });
+
+// Content can be nested (tool results inside tool results); deeper or cyclic
+// structures are not followed.
+const MAX_CONTENT_DEPTH = 8;
+
+/** Tool call arguments as text: JSON strings as they are, objects serialised. */
+function argumentsText(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Every piece of text a message carries, in order. Indirect prompt injection
+ * mostly arrives in tool results, documents and tool arguments, not in plain
+ * text blocks, so all of them are read.
+ */
+export function extractText(content: unknown, depth = 0): string {
+  if (content === null || content === undefined || depth > MAX_CONTENT_DEPTH) return '';
   if (typeof content === 'string') return content;
-  return content
-    .filter(
-      (p): p is ContentPart & { text: string } =>
-        p.type === 'text' && typeof p.text === 'string',
-    )
-    .map(p => p.text)
-    .join('\n');
+  if (!Array.isArray(content)) return '';
+  const parts: string[] = [];
+  for (const part of content as ContentPart[]) {
+    if (typeof part === 'string') { parts.push(part); continue; }
+    if (!part || typeof part !== 'object') continue;
+    if (typeof part.text === 'string') parts.push(part.text);
+    if (part.content !== undefined) parts.push(extractText(part.content, depth + 1));
+    if (part.input !== undefined) parts.push(argumentsText(part.input));
+    if (part.arguments !== undefined) parts.push(argumentsText(part.arguments));
+    if (typeof part.context === 'string') parts.push(part.context);
+    const source = part.source;
+    if (source && typeof source === 'object') {
+      if (typeof source.data === 'string' && (source.type === 'text' || source.type === undefined)) parts.push(source.data);
+      if (source.content !== undefined) parts.push(extractText(source.content, depth + 1));
+    }
+  }
+  return parts.filter(Boolean).join('\n');
+}
+
+/** All text of a message: its content plus any tool or function call arguments. */
+export function messageText(msg: RuntimeMessage): string {
+  const parts = [extractText(msg.content)];
+  for (const call of msg.tool_calls ?? []) parts.push(argumentsText(call?.function?.arguments));
+  if (msg.function_call) parts.push(argumentsText(msg.function_call.arguments));
+  return parts.filter(Boolean).join('\n');
 }
 
 /**
@@ -58,16 +103,19 @@ export function runInspect(
 
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
-    const text = extractText(msg.content);
+    const text = messageText(msg);
     if (!text.trim()) continue;
 
     // Unique synthetic path per message: keeps the dedup namespace separate
     // across messages and lets rules that gate on path.extname() fire correctly.
     const syntheticPath = `_hound_msg_${i}.${languageHint}`;
 
+    // The raw copy gets the same decoding as scanned prompt files (URL,
+    // octal and Base32 escapes); analyzePrompt then also matches it after
+    // Unicode folding and across line breaks.
     const lines = text.split('\n');
     const prompts: ExtractedPrompt[] = [
-      { text, lineStart: 1, lineEnd: lines.length, kind: 'raw' },
+      { text: normalise(text), lineStart: 1, lineEnd: lines.length, kind: 'raw' },
       { text, lineStart: 1, lineEnd: lines.length, kind: 'code-block' },
     ];
 

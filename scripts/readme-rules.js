@@ -17,7 +17,7 @@ const FAMILIES = [
   ['RAG', 'RAG poisoning',
     'Architectural mistakes in retrieval-augmented generation pipelines that let retrieved or ingested content override system-level instructions.'],
   ['ENC', 'Encoding and hidden content',
-    'Encodings and invisible Unicode used to smuggle instructions past string filters and human review. `hound fix` removes the characters flagged by ENC-002 to ENC-005.'],
+    'Encodings and invisible Unicode used to smuggle instructions past string filters and human review. `hound fix` removes the characters flagged by ENC-002 to ENC-005. Separately, every rule also matches prompt text after Unicode normalisation (look-alike Cyrillic and Greek letters, full-width and mathematical forms, accents, invisible characters, Unicode Tags smuggling and whitespace runs), and jailbreak phrases are matched across line breaks, so obfuscated wording is reported by the rule it imitates.'],
   ['OUT', 'Output handling',
     'How the application consumes model responses. Unsafe consumption turns a prompt-injection payload into an application-level exploit.'],
   ['VIS', 'Multimodal',

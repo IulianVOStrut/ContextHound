@@ -106,6 +106,7 @@ export const OWASP_BY_RULE: Record<string, string[]> = {
   'ENC-004': ['LLM01'],
   'ENC-005': ['LLM01'],
   'ENC-006': ['LLM01'],
+  'ENC-007': ['LLM01'],
 
   // Output handling
   'OUT-001': ['LLM05'],

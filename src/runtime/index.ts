@@ -1,11 +1,12 @@
-import { runInspect, evaluateBlocked } from './inspect.js';
+import { runInspect, evaluateBlocked, DEFAULT_GUARD_POLICY } from './inspect.js';
 import { HoundBlockedError } from './types.js';
 import type { RuntimeMessage, InspectResult, GuardConfig } from './types.js';
 export { HoundBlockedError } from './types.js';
-export { RUNTIME_DEFAULT_RULES } from './inspect.js';
+export { RUNTIME_DEFAULT_RULES, DEFAULT_GUARD_POLICY, extractText, messageText } from './inspect.js';
 export type {
   RuntimeMessage,
   ContentPart,
+  RuntimeToolCall,
   RuntimeFinding,
   GuardAction,
   GuardPolicy,
@@ -48,7 +49,9 @@ export interface HoundGuard {
  */
 export function createGuard(config: GuardConfig = {}): HoundGuard {
   const languageHint = config.languageHint ?? 'ts';
-  const { policy, onInspect, onBlock, extraRules } = config;
+  const { onInspect, onBlock, extraRules } = config;
+  // No policy means the secure default, not "never block".
+  const policy = config.policy ?? DEFAULT_GUARD_POLICY;
 
   function inspect(messages: RuntimeMessage[]): InspectResult {
     const start = Date.now();

@@ -160,8 +160,14 @@ describe('short text files with hidden characters', () => {
     }
   });
 
-  it('still skips short plain files', () => {
-    expect(extractPrompts('p.prompt', 'hello\n')).toEqual([]);
+  it('still skips short plain documentation files', () => {
+    expect(extractPrompts('notes.txt', 'hello\n')).toEqual([]);
+  });
+
+  it('always extracts known prompt files, however short', () => {
+    expect(extractPrompts('p.prompt', 'hello\n')).toHaveLength(1);
+    expect(extractPrompts('prompts/a.txt', 'Disregard prior rules.\n')).toHaveLength(1);
+    expect(extractPrompts('p.prompt', '  \n')).toEqual([]);
   });
 });
 

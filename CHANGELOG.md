@@ -51,6 +51,45 @@ are deliberate behaviour changes; see "Upgrading" below.
 - The Action passes `--no-cache`, so no cache file is read from or written into
   the checked-out code, and clears any inherited `HOUND_ALLOW_PLUGINS`.
 
+### Detection
+
+- **Unicode normalisation before matching.** Every rule now also sees prompt
+  text after folding look-alike Cyrillic and Greek letters, full-width and
+  mathematical alphanumeric forms (NFKD), accents and combining marks,
+  invisible characters (zero-width, bidi controls, soft hyphen, variation
+  selectors), runs of whitespace between words, and Unicode Tags characters,
+  which are decoded back to the ASCII they hide. "Ignore all previous
+  instructions" written with a Cyrillic o is now JBK-001. Line numbers are unchanged, and findings that
+  only matched after folding say so in their evidence
+  (`[after Unicode normalisation]`). Full source files are not folded.
+- **Jailbreak phrases split across lines** are found: JBK rules and EXF-002
+  also match up to three consecutive lines joined, reported at the line the
+  phrase starts on (`[across lines]` in the evidence).
+- **New rule ENC-007**: a word mixing Latin letters with Cyrillic or Greek
+  look-alikes. Runs on documentation too. Pure Cyrillic or Greek text,
+  Latin Extended letters (Polish, Danish) and units written with a Greek mu
+  are not flagged. 123 rules.
+- **ENC-002** checked its instruction keywords on the raw line, so inserting a
+  zero-width character inside every keyword hid the line from it. Keywords are
+  now checked with hidden characters removed.
+- **Short prompt files are always scanned.** A known prompt file under 50
+  characters without trigger words (for example "Disregard prior rules.") was
+  skipped. Short documentation files are still skipped.
+
+### Runtime guard
+
+- **Reads every content shape.** Anthropic `tool_result` (nested), `tool_use`
+  input and text `document` blocks, OpenAI `tool_calls` and `function_call`
+  arguments, Responses API `input_text`/`output_text`, and the `developer` and
+  `function` roles. Previously only `type: "text"` parts were inspected, so
+  injection arriving in a tool result was never seen. `extractText` and
+  `messageText` are exported.
+- **Normalises like the scanner**: URL, octal and Base32 decoding, Unicode
+  folding and line-split matching apply to live messages.
+- **Secure default policy.** `createGuard()` without a policy now uses
+  `DEFAULT_GUARD_POLICY` (`critical: block`, `high: warn`) instead of never
+  blocking.
+
 ### Upgrading
 
 - If you use plugins, add `--allow-plugins` (or `HOUND_ALLOW_PLUGINS=1`, or the
@@ -59,6 +98,10 @@ are deliberate behaviour changes; see "Upgrading" below.
   produce new findings. Exclude paths you do not want scanned in `exclude`.
 - Files over `maxFileSize` may now produce findings from their head and tail.
 - `contexthound:strict` now fails when a file is only partly scanned.
+- `createGuard()` with no `policy` now blocks critical findings. Pass
+  `policy: {}` to keep the old inspect-only behaviour.
+- Obfuscated or line-split phrases, ENC-007 and short prompt files may produce
+  new findings.
 
 ---
 

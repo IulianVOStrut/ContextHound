@@ -1,15 +1,45 @@
 import type { Severity, Confidence } from '../types.js';
 import type { Rule } from '../rules/index.js';
 
+/**
+ * One content block, in the shapes the major chat APIs use. Text is read from
+ * `text` (OpenAI and Anthropic text blocks, Responses API input_text and
+ * output_text), from nested `content` (Anthropic tool_result), from tool call
+ * arguments (`input`, `arguments`) and from text documents (`source.data`).
+ * Images carry no text and are skipped.
+ */
 export interface ContentPart {
-  type: 'text' | 'image_url';
+  type: 'text' | 'image_url' | 'image' | 'input_text' | 'output_text' | 'tool_result' | 'tool_use' | 'document' | (string & {});
   text?: string;
   image_url?: { url: string };
+  /** Anthropic tool_result: a string or nested blocks. */
+  content?: string | ContentPart[];
+  /** Anthropic tool_use input. */
+  input?: unknown;
+  /** Function call arguments (usually a JSON string). */
+  arguments?: unknown;
+  /** Anthropic document block. */
+  source?: { type?: string; data?: unknown; content?: string | ContentPart[]; [key: string]: unknown };
+  /** Anthropic document context. */
+  context?: string;
+  [key: string]: unknown;
+}
+
+/** OpenAI-style tool call on an assistant message. */
+export interface RuntimeToolCall {
+  type?: string;
+  function?: { name?: string; arguments?: unknown };
+  [key: string]: unknown;
 }
 
 export interface RuntimeMessage {
-  role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string | ContentPart[];
+  role: 'system' | 'developer' | 'user' | 'assistant' | 'tool' | 'function';
+  /** null is allowed for assistant messages that only carry tool calls. */
+  content: string | ContentPart[] | null;
+  /** OpenAI Chat Completions tool calls; their arguments are inspected too. */
+  tool_calls?: RuntimeToolCall[];
+  /** Legacy OpenAI function call. */
+  function_call?: { name?: string; arguments?: unknown };
 }
 
 export interface RuntimeFinding {
@@ -22,7 +52,7 @@ export interface RuntimeFinding {
   riskPoints: number;
   /** Zero-based index of the message in the array that triggered this finding. */
   messageIndex: number;
-  /** Role of that message ('system' | 'user' | 'assistant' | 'tool'). */
+  /** Role of that message ('system' | 'developer' | 'user' | 'assistant' | 'tool' | 'function'). */
   messageRole: string;
 }
 
@@ -59,6 +89,10 @@ export interface InspectResult {
 }
 
 export interface GuardConfig {
+  /**
+   * What to do with findings. Defaults to DEFAULT_GUARD_POLICY (block
+   * critical, warn on high). Pass `{}` to inspect without ever blocking.
+   */
   policy?: GuardPolicy;
   /** Called after every inspection, regardless of action. */
   onInspect?: (result: InspectResult, messages: RuntimeMessage[]) => void;
@@ -69,7 +103,7 @@ export interface GuardConfig {
    * Defaults to 'ts'. Set to 'py' when inspecting Python agent calls.
    */
   languageHint?: 'ts' | 'js' | 'py' | 'go' | 'rs' | 'java';
-  /** Additional custom rules to run alongside the built-in 86. */
+  /** Additional custom rules to run alongside the built-in rules. */
   extraRules?: Rule[];
 }
 

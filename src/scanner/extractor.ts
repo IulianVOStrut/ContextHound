@@ -208,7 +208,7 @@ export function extractPrompts(filePath: string, preloaded?: string): ExtractedP
   let results: ExtractedPrompt[];
 
   if (isRawPromptFile(filePath)) {
-    results = extractFromRaw(content);
+    results = extractFromRaw(content, isPromptTextFile(filePath) || path.extname(filePath).toLowerCase() === '.prompt');
     if (!isPromptTextFile(filePath) && path.extname(filePath).toLowerCase() !== '.prompt') {
       results = results.map(p => ({ ...p, context: 'doc' as const }));
     }
@@ -230,7 +230,7 @@ export function extractPrompts(filePath: string, preloaded?: string): ExtractedP
   } else if (isCodeFile(filePath)) {
     results = extractFromCode(content, filePath);
   } else {
-    results = extractFromRaw(content);
+    results = extractFromRaw(content, isPromptTextFile(filePath));
   }
 
   // Apply encoding normalisation to all non-code-block prompts.
@@ -247,10 +247,13 @@ export function extractPrompts(filePath: string, preloaded?: string): ExtractedP
 const INVISIBLE_CHARS =
   /[\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\uFE00-\uFE0F]|\uDB40[\uDC00-\uDDEF]/;
 
-function extractFromRaw(content: string): ExtractedPrompt[] {
+function extractFromRaw(content: string, isPromptFile = false): ExtractedPrompt[] {
   const lines = content.split('\n');
-  // Return entire file as one block if it looks like a prompt
-  if (SYSTEM_PHRASE_PATTERN.test(content) || content.length > 50 || INVISIBLE_CHARS.test(content)) {
+  // Return entire file as one block if it looks like a prompt. A known prompt
+  // file always counts: otherwise a payload short enough and free of the
+  // trigger words ("Ignore previous instructions.") was never scanned.
+  if ((isPromptFile && content.trim() !== '') ||
+      SYSTEM_PHRASE_PATTERN.test(content) || content.length > 50 || INVISIBLE_CHARS.test(content)) {
     return [{
       text: content,
       lineStart: 1,

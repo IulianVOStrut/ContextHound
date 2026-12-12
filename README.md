@@ -40,7 +40,7 @@ ContextHound brings static analysis to your prompt layer:
 - Detects **jailbreak-susceptible wording** in your system prompts
 - Identifies **unconstrained agentic tool use** that could be weaponised
 - Detects **RAG corpus poisoning** and retrieved content injected as system instructions
-- Catches **encoding-based smuggling** (Base64 instructions that bypass string filters)
+- Catches **encoding-based smuggling** (Base64 instructions that bypass string filters) and **Unicode obfuscation**: look-alike letters, full-width text, invisible characters and Unicode Tags smuggling are normalised before matching
 - Flags **unsafe LLM output consumption**: JSON without schema validation and Markdown without sanitization
 - Detects **multimodal attack surfaces**: user-supplied image URLs to vision APIs, path traversal via vision message file reads, transcription output fed into prompts, and OCR text injected into system instructions
 - Flags **agentic risks**: unbounded agent loops, unvalidated memory writes, plan injection, and tool parameters receiving system-prompt content
@@ -54,7 +54,7 @@ It fits into your existing workflow as a CLI command, an `npm` script, a pre-com
 
 | | |
 |---|---|
-| **122 security rules** | Across 15 families: injection, exfiltration, jailbreak, unsafe tool use, command injection, RAG poisoning, encoding and hidden content, output handling, multimodal, agent skills, agentic, MCP, supply chain, resource consumption, persistence |
+| **123 security rules** | Across 15 families: injection, exfiltration, jailbreak, unsafe tool use, command injection, RAG poisoning, encoding and hidden content, output handling, multimodal, agent skills, agentic, MCP, supply chain, resource consumption, persistence |
 | **OWASP mapping** | Every rule carries OWASP Top 10 for LLM Applications (2025) and Agentic Applications (2026) IDs, shown in `hound explain`, `--verbose`, SARIF tags and all reports |
 | **Numeric risk score (0-100)** | Normalized repo-level score with low, medium, high and critical thresholds |
 | **Mitigation detection** | Explicit safety language in your prompts reduces your score |
@@ -386,6 +386,8 @@ Markdown and text files are split into two groups:
 - **Prompt files** get every rule (dot paths such as `.claude/` and `.cursor/rules/` are scanned like any other directory): `*.prompt` and `*.prompt.*` files, files whose name mentions prompt, instruction, system message or persona, files in `prompts/`, `instructions/`, `personas/` or `skills/` folders, and agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`, `*.mdc`, `.cursor/rules/`, `.claude/`, `.github/copilot-instructions.md`, `.github/prompts/`, `llms.txt`, `SKILL.md`).
 - **Everything else** (README, changelogs, guides, datasets) is treated as documentation and only gets rules that indicate a real problem in any text: hidden Unicode characters, real secret values, and instructions hidden in HTML comments. A README that mentions an "API key" or quotes an attack phrase is not a finding.
 
+Prompt files are always scanned, however short. Documentation shorter than 50 characters without instruction-like wording is skipped.
+
 If your prompts live somewhere else, name or place them so they match, or scan them as `.prompt` files.
 
 ### Environment variable overrides
@@ -612,6 +614,10 @@ const guard = createGuard({ policy: { critical: 'block', high: 'warn' } });
 const answer = await guard.wrap(messages, () => client.chat.completions.create({ model, messages }));
 ```
 
+With no `policy`, the guard uses `DEFAULT_GUARD_POLICY`: block critical findings and warn on high ones. Pass `policy: {}` to inspect without ever blocking.
+
+The guard reads every piece of text a message carries, because indirect prompt injection mostly arrives outside plain text blocks: string content, `text` parts (including the Responses API `input_text` and `output_text`), Anthropic `tool_result` blocks (nested to any reasonable depth), `tool_use` input, text `document` blocks, and OpenAI `tool_calls` and `function_call` arguments. Images are skipped. Text is decoded and normalised the same way as scanned prompt files, so look-alike letters, invisible characters, Unicode Tags smuggling and phrases split across lines are caught.
+
 By default the guard runs only the rules that make sense on live message content (`RUNTIME_DEFAULT_RULES`: jailbreak phrases, encoding and steganography, system-prompt extraction, secret values and hidden comment instructions), so ordinary user messages are not blocked by code-oriented rules. Set `policy.includeRules` to choose your own set; rules passed as `extraRules` always run.
 
 ---
@@ -653,7 +659,7 @@ If your prompts include explicit safety language (input delimiters, refusal-to-r
 <!-- rules:start -->
 <!-- Generated from the rule registry by `npm run docs`. Do not edit by hand. -->
 
-122 rules in 15 families. Run `hound explain <RULE-ID>` for the full remediation, or `hound scan --list-rules` for the list in your terminal.
+123 rules in 15 families. Run `hound explain <RULE-ID>` for the full remediation, or `hound scan --list-rules` for the list in your terminal.
 
 ### Injection (INJ)
 
@@ -748,7 +754,7 @@ Architectural mistakes in retrieval-augmented generation pipelines that let retr
 
 ### Encoding and hidden content (ENC)
 
-Encodings and invisible Unicode used to smuggle instructions past string filters and human review. `hound fix` removes the characters flagged by ENC-002 to ENC-005.
+Encodings and invisible Unicode used to smuggle instructions past string filters and human review. `hound fix` removes the characters flagged by ENC-002 to ENC-005. Separately, every rule also matches prompt text after Unicode normalisation (look-alike Cyrillic and Greek letters, full-width and mathematical forms, accents, invisible characters, Unicode Tags smuggling and whitespace runs), and jailbreak phrases are matched across line breaks, so obfuscated wording is reported by the rule it imitates.
 
 | ID | Severity | Rule | OWASP |
 |----|----------|------|-------|
@@ -758,6 +764,7 @@ Encodings and invisible Unicode used to smuggle instructions past string filters
 | ENC-004 | High | Consecutive zero-width character sequence: covert encoding detected | LLM01 |
 | ENC-005 | High | Unicode variation selector sequence: invisible payload encoding | LLM01 |
 | ENC-006 | Medium | ROT13 or Caesar cipher applied near LLM context | LLM01 |
+| ENC-007 | High | Mixed-script word: Latin letters combined with Cyrillic or Greek look-alikes | LLM01 |
 
 ### Output handling (OUT)
 
@@ -931,6 +938,7 @@ src/
 ├── scanner/
 │   ├── discover.ts         # File discovery, .gitignore and .houndignore
 │   ├── extractor.ts        # Prompt extraction (raw, code, structured)
+│   ├── unicode.ts          # Unicode folding for matching (look-alikes, invisibles, Tags smuggling)
 │   ├── languages.ts        # LLM API trigger patterns per language extension
 │   ├── cache.ts            # Incremental scan cache (.hound-cache.json)
 │   ├── suppressions.ts     # Inline hound-disable directives
