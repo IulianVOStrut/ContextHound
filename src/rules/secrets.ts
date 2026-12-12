@@ -36,10 +36,20 @@ const MASK_ONLY = [
   // Slack and Discord webhook secrets
   /hooks\.slack\.com\/services\/[A-Za-z0-9/]+|discord(?:app)?\.com\/api\/webhooks\/[0-9]+\/[A-Za-z0-9_-]+/g,
 ];
-// Password in a connection string or URL: scheme://user:password@host
-const URL_PASSWORD = /([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)([^\s@/]{3,})@/gi;
+// Password in a connection string or URL: scheme://user:password@host.
+// Anchored on "://" with bounded runs: a leading /[a-z][a-z0-9+.-]*/ would
+// restart at every letter of a long word and go quadratic.
+const URL_PASSWORD = /(:\/\/[^\s:/@]{1,256}:)([^\s@/]{3,256})@/g;
 // Authorization header values
 const AUTH_HEADER = /(\bauthorization["']?\s*[:=]\s*["']?(?:Bearer|Basic|Token)\s+)([A-Za-z0-9._~+/=-]{12,})/gi;
+// Secret-named command-line flags (--api-key VALUE, --token=VALUE), URL query
+// parameters (?api_key=VALUE) and headers (X-Api-Key: VALUE). Each starts with
+// a fixed alternation of names, never an unbounded character class, so
+// masking stays linear on long evidence lines.
+const SECRET_NAME = '(?:api[_-]?key|apikey|api[_-]?secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|client[_-]?secret|secret[_-]?key|token|secret|password|passwd|pwd)';
+const CLI_SECRET = new RegExp(`(--?${SECRET_NAME}(?:=|\\s+)["']?)([^\\s"'&]{8,})`, 'gi');
+const QUERY_SECRET = new RegExp(`([?&]${SECRET_NAME}=)([^&\\s#"'<>)]{8,})`, 'gi');
+const HEADER_SECRET = /(\b(?:x-)?(?:api-key|api-token|auth-token|access-token|token|secret)\s*:\s*["']?)([A-Za-z0-9._~+/=-]{12,})/gi;
 
 export function looksRandom(value: string): boolean {
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(r => r.test(value)).length;
@@ -62,7 +72,10 @@ export function maskSecrets(text: string): string {
     .replace(new RegExp(PROVIDER_SECRET.source, 'g'), m => mask(m))
     .replace(new RegExp(ASSIGNED_SECRET.source, 'gi'), (m, v: string) => m.replace(v, mask(v)))
     .replace(URL_PASSWORD, (_m, head: string) => `${head}********@`)
-    .replace(AUTH_HEADER, (_m, head: string, v: string) => `${head}${mask(v)}`);
+    .replace(AUTH_HEADER, (_m, head: string, v: string) => `${head}${mask(v)}`)
+    .replace(CLI_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`)
+    .replace(QUERY_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`)
+    .replace(HEADER_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`);
   for (const re of MASK_ONLY) out = out.replace(re, m => mask(m));
   return out;
 }

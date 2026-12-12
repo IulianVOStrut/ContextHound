@@ -4,6 +4,7 @@ import { extractPrompts } from '../src/scanner/extractor';
 import type { ExtractedPrompt } from '../src/scanner/extractor';
 import { createGuard } from '../src/runtime/index';
 import { outputUrls } from '../src/runtime/output';
+import { maskSecrets } from '../src/rules/secrets';
 
 // Regression guard against super-linear regexes. Scanned files are untrusted
 // (a pull request can add any content), so a rule that backtracks
@@ -23,6 +24,8 @@ const TOKENS = [
   'user: ', '"content": "', 'role: "system", content: x ', '${input} ',
   // Markdown and HTML openers with no closer (link, image and delimiter scans).
   '[', '[\\', '![', '<user>', '```', '[USER]', '<img ', '<a ', '](', '][',
+  // Secret masking: long words, scheme-like runs, flag, query and header names.
+  'a-', 'a', '://u:', '--token ', '--api-key=', '?key=', '&token=', 'x-token:', 'eyJaaaaaaaaaaaa.',
 ];
 
 type Shape = 'line' | 'lines';
@@ -115,6 +118,7 @@ describe('runtime guard runs in linear time on pathological input', () => {
         if (ms > BUDGET_MS) slow.push(`${label}: ${ms}ms`);
       };
       time('outputUrls', () => outputUrls(text));
+      time('maskSecrets', () => maskSecrets(text));
       time('inspect', () => guard.inspect([{ role: 'user', content: text }]));
       time('inspectOutput', () => guard.inspectOutput(text, [{ role: 'system', content: text.slice(0, 2000) }]));
       expect(slow).toEqual([]);

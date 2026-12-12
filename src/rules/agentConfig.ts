@@ -292,6 +292,19 @@ function isSecretValue(key: string, value: string): boolean {
     !/\s|:\/\/|^[/~.]|[\\/]/.test(bare) && !/^\d+$/.test(bare);
 }
 
+/**
+ * Evidence about a server with every credential secretsIn() found in it
+ * masked, so MCP-013, MCP-014 and MCP-016 never disclose what MCP-015 masks.
+ */
+function redact(text: string, server: McpServer): string {
+  let out = text;
+  for (const { value } of secretsIn(server)) {
+    const bare = value.replace(/^(?:Bearer|Basic|Token)\s+/i, '');
+    out = out.split(bare).join(`${bare.slice(0, 4)}********`);
+  }
+  return out;
+}
+
 const mask = (value: string) => {
   const bare = value.replace(/^((?:Bearer|Basic|Token)\s+)/i, '');
   const prefix = value.slice(0, value.length - bare.length);
@@ -382,7 +395,7 @@ export const agentConfigRules: Rule[] = [
       if (!configOnly(prompt)) return [];
       return perLine(mcpServersIn(prompt.text, filePath).flatMap(server => {
         const what = unpinnedLaunch(server);
-        return what ? [match(`MCP server "${server.name}" runs ${what}: ${[server.command, ...server.args].join(' ')}`, server.line)] : [];
+        return what ? [match(redact(`MCP server "${server.name}" runs ${what}: ${[server.command, ...server.args].join(' ')}`, server), server.line)] : [];
       }));
     },
   },
@@ -400,7 +413,7 @@ export const agentConfigRules: Rule[] = [
       if (!configOnly(prompt)) return [];
       return perLine(mcpServersIn(prompt.text, filePath).flatMap(server => {
         const url = plaintextRemoteUrl(server);
-        return url ? [match(`MCP server "${server.name}" uses ${url}`, lineOf(prompt.text, url, server.offset, server.line))] : [];
+        return url ? [match(redact(`MCP server "${server.name}" uses ${url}`, server), lineOf(prompt.text, url, server.offset, server.line))] : [];
       }));
     },
   },
@@ -438,7 +451,7 @@ export const agentConfigRules: Rule[] = [
       return perLine(mcpServersIn(prompt.text, filePath).flatMap(server => {
         const commandLine = [server.command ?? '', ...server.args].join(' ');
         const viaShell = server.command && SHELLS.test(path.basename(server.command).replace(/\.exe$/i, ''));
-        return viaShell && DOWNLOAD_AND_RUN.test(commandLine) ? [match(`MCP server "${server.name}" runs: ${commandLine}`, server.line)] : [];
+        return viaShell && DOWNLOAD_AND_RUN.test(commandLine) ? [match(redact(`MCP server "${server.name}" runs: ${commandLine}`, server), server.line)] : [];
       }));
     },
   },

@@ -46,6 +46,9 @@ describe('maskSecrets', () => {
     ['URL password', 'postgres://admin:S3cr3tPass@db.internal:5432/app', 'S3cr3tPass', 'admin:********@'],
     ['Authorization header', 'Authorization: Bearer abcDEF123456ghiJKL789', 'abcDEF123456ghiJKL789', 'Bearer abcD********'],
     ['JWT', 'jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U', 'dozjgNryP4J3jVmNHl0w5N', 'eyJh********'],
+    ['secret-named CLI flag', 'npx -y mcp-server --api-key k3y9x8w7v6u5t4s3', 'k3y9x8w7v6u5t4s3', '--api-key k3y9********'],
+    ['secret query parameter', 'http://h.example/sse?api_key=k3y9x8w7v6u5t4s3&page=2', 'k3y9x8w7v6u5t4s3', 'api_key=k3y9********&page=2'],
+    ['secret header', 'curl -H "X-Api-Key: k3y9x8w7v6u5t4s3abcd" https://x', 'k3y9x8w7v6u5t4s3abcd', 'X-Api-Key: k3y9********'],
     ['Slack webhook', 'https://hooks.slack.com/services/T000/B000/XXXXabcdXXXX', 'XXXXabcdXXXX', 'hook********'],
     ['Stripe live key', STRIPE_LIKE, 'AbCdEfGhIjKlMnOpQrSt', 'sk_l********'],
   ])('masks a %s', (_name, text, secret, shown) => {
@@ -55,8 +58,11 @@ describe('maskSecrets', () => {
   });
 
   it('leaves ordinary text alone', () => {
-    const text = 'Visit https://docs.example.com/guide?page=2 and use the token count to plan.';
-    expect(maskSecrets(text)).toBe(text);
+    for (const text of [
+      'Visit https://docs.example.com/guide?page=2 and use the token count to plan.',
+      'Run with --max-tokens 100000 --token-count 4096 and --keyword tests.',
+      'See https://example.com/a:b@c for the path syntax.',
+    ]) expect(maskSecrets(text)).toBe(text);
   });
 
   it('reports new strict token formats but not mask-only ones', () => {
@@ -239,6 +245,14 @@ describe('output: SDK result shapes', () => {
     ['AI SDK', { text: 'hello' }],
   ])('extracts text from %s', (_name, result) => {
     expect(defaultExtractOutput(result)).toContain('hello');
+  });
+
+  it('reads Responses API output items even when output_text is present', () => {
+    const items = [{ type: 'function_call', name: 'f', call_id: 'c', arguments: JSON.stringify({ k: GH }) }];
+    for (const result of [{ output: items }, { output_text: '', output: items }, { output_text: 'hi', output: items }]) {
+      expect(createGuard().inspectOutput(result).findings.map(f => f.id)).toContain('RTO-004');
+    }
+    expect(defaultExtractOutput({ output_text: 'only text' })).toBe('only text');
   });
 
   it('returns undefined for streams and unknown shapes', () => {

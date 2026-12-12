@@ -61,6 +61,13 @@ are deliberate behaviour changes; see "Upgrading" below.
   "[[[[..." or "<user><user>...": 40,000 characters took 1 to 2 seconds, so
   one large message could stall the guard. They now run in linear time, and
   the ReDoS test suite covers the runtime guard and these tokens.
+- Evidence masking also covers secret-named command-line flags
+  (`--api-key VALUE`), URL query parameters (`?api_key=VALUE`) and headers
+  (`X-Api-Key: VALUE`), and MCP-013, MCP-014 and MCP-016 mask the credentials
+  MCP-015 finds, so no MCP finding discloses one. The connection-string
+  password pattern no longer backtracks on long words.
+- The runtime guard reads Responses API `output` items even when
+  `output_text` is present, so tool-call arguments are always inspected.
 
 ### Detection
 

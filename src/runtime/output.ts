@@ -129,9 +129,11 @@ export function defaultExtractOutput(result: unknown): string | undefined {
       if (typeof c.text === 'string') parts.push(c.text);
     }
   }
-  // OpenAI Responses API
-  if (typeof result.output_text === 'string') parts.push(result.output_text);
-  else if (Array.isArray(result.output)) parts.push(extractText(result.output));
+  // OpenAI Responses API. The structured items are the source of truth: they
+  // hold function-call arguments, and output_text is only a convenience copy of
+  // the message text, which may be empty even when tool calls carry data.
+  if (Array.isArray(result.output)) parts.push(extractText(result.output));
+  else if (typeof result.output_text === 'string') parts.push(result.output_text);
   // Anthropic Messages
   if (Array.isArray(result.content)) parts.push(extractText(result.content));
   // Vercel AI SDK and similar
