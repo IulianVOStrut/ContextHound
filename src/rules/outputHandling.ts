@@ -2,6 +2,7 @@ import path from 'path';
 import type { Rule, RuleMatch } from './types.js';
 import { LLM_CONTEXT } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
+import { markdownAndHtmlUrls } from '../scanner/markdown.js';
 
 // ── Code-execution sinks fed with model output (OUT-003, OUT-004) ────────────
 //
@@ -33,12 +34,9 @@ function sinkArgumentLines(prompt: ExtractedPrompt, sink: RegExp): RuleMatch[] {
 
 // ── OUT-006 helpers ──────────────────────────────────────────────────────────
 
-/** Remote URLs of Markdown images and HTML <img> tags on a line. */
+/** Remote URLs of Markdown images and HTML <img> tags on a line (linear time). */
 export function imageUrls(line: string): string[] {
-  const urls: string[] = [];
-  for (const m of line.matchAll(/!\[[^\]]*\]\(\s*<?(https?:\/\/[^\s)>]+)/gi)) urls.push(m[1]);
-  for (const m of line.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?(https?:\/\/[^\s"'>]+)/gi)) urls.push(m[1]);
-  return urls;
+  return markdownAndHtmlUrls(line).filter(u => u.image).map(u => u.url);
 }
 
 // A query value (or path segment after the host) that is a template slot:

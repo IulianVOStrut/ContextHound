@@ -3,6 +3,7 @@ import { calcRiskPoints } from '../rules/types.js';
 import { findSecretValue, isProviderToken, maskSecrets } from '../rules/secrets.js';
 import { foldForMatching } from '../scanner/unicode.js';
 import { extractText, messageText } from './inspect.js';
+import { markdownAndHtmlUrls } from '../scanner/markdown.js';
 import type { GuardPolicy, OutputGuardOptions, RuntimeFinding, RuntimeMessage } from './types.js';
 import type { Severity, Confidence } from '../types.js';
 
@@ -61,22 +62,8 @@ const OUTPUT_TEXT_RULES = ['ENC-002', 'ENC-003', 'ENC-004', 'ENC-005'];
 
 // ── URLs in output ────────────────────────────────────────────────────────────
 
-interface FoundUrl { url: string; image: boolean }
-
-/** Image and link URLs in Markdown (inline and reference style) and HTML. */
-export function outputUrls(text: string): FoundUrl[] {
-  const found: FoundUrl[] = [];
-  const refs = new Map<string, string>();
-  for (const m of text.matchAll(/^\s{0,3}\[([^\]]+)\]:\s*<?(https?:\/\/[^\s>]+)/gim)) refs.set(m[1].toLowerCase(), m[2]);
-  for (const m of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https?:\/\/[^\s)>]+)/gi)) found.push({ url: m[2], image: m[1] === '!' });
-  for (const m of text.matchAll(/(!?)\[([^\]]*)\]\[([^\]]*)\]/g)) {
-    const url = refs.get((m[3] || m[2]).toLowerCase());
-    if (url) found.push({ url, image: m[1] === '!' });
-  }
-  for (const m of text.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?(https?:\/\/[^\s"'>]+)/gi)) found.push({ url: m[1], image: true });
-  for (const m of text.matchAll(/<a\b[^>]*?\bhref\s*=\s*["']?(https?:\/\/[^\s"'>]+)/gi)) found.push({ url: m[1], image: false });
-  return found;
-}
+/** Image and link URLs in Markdown (inline and reference style) and HTML, in linear time. */
+export const outputUrls = markdownAndHtmlUrls;
 
 const ENCODED_BLOB = /^[A-Za-z0-9+/_=.-]{24,}$/;
 // Decoded parameter values that read as data rather than an option: JSON,

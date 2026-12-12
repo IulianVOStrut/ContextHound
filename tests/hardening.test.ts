@@ -315,14 +315,15 @@ describe('oversized files', () => {
   });
 
   it('readHeadAndTail cuts at line boundaries and counts the skipped lines', () => {
-    const dir = repo({ 'f.txt': `head line\n${padding(50)}tail line\n` });
+    const content = `head line\n${padding(50)}tail line\n`;
+    const dir = repo({ 'f.txt': content });
     const file = path.join(dir, 'f.txt');
-    const { segments, scannedBytes } = readHeadAndTail(file, fs.statSync(file).size, 400);
+    const { segments, scannedBytes } = readHeadAndTail(file, Buffer.byteLength(content), 400);
     expect(segments[0].content.startsWith('head line\n')).toBe(true);
     expect(segments[0].content.endsWith('\n')).toBe(true);
     expect(segments[1].content.endsWith('tail line\n')).toBe(true);
     const tailFirstLine = segments[1].lineOffset + 1;
-    const allLines = fs.readFileSync(file, 'utf8').split('\n');
+    const allLines = content.split('\n');
     expect(allLines[tailFirstLine - 1]).toBe(segments[1].content.split('\n')[0]);
     expect(scannedBytes).toBeLessThanOrEqual(400);
   });

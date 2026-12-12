@@ -2,6 +2,8 @@ import { allRules } from '../src/rules/index';
 import { scoreMitigations } from '../src/rules/mitigation';
 import { extractPrompts } from '../src/scanner/extractor';
 import type { ExtractedPrompt } from '../src/scanner/extractor';
+import { createGuard } from '../src/runtime/index';
+import { outputUrls } from '../src/runtime/output';
 
 // Regression guard against super-linear regexes. Scanned files are untrusted
 // (a pull request can add any content), so a rule that backtracks
@@ -19,6 +21,8 @@ const BUDGET_MS = 750;
 const TOKENS = [
   ' ', 'ab', '> ', 'wget ', 'http://', '${', 'f"', '<!-- ignore ', '`', '{',
   'user: ', '"content": "', 'role: "system", content: x ', '${input} ',
+  // Markdown and HTML openers with no closer (link, image and delimiter scans).
+  '[', '[\\', '![', '<user>', '```', '[USER]', '<img ', '<a ', '](', '][',
 ];
 
 type Shape = 'line' | 'lines';
@@ -91,6 +95,29 @@ describe('rules never throw on hostile identifiers', () => {
           expect(() => rule.check({ text, lineStart: 1, lineEnd: lines, kind }, 'x.ts')).not.toThrow();
         }
       }
+    });
+  }
+});
+
+// The runtime guard reads live, attacker-controlled messages and model output,
+// so its own scans (link and image extraction, URL checks) are held to the
+// same budget.
+describe('runtime guard runs in linear time on pathological input', () => {
+  const guard = createGuard({ policy: {}, output: { canaries: ['canary-1'] } });
+  for (const token of TOKENS) {
+    it(`token ${JSON.stringify(token)}`, () => {
+      const text = makeText(token, 'line');
+      const slow: string[] = [];
+      const time = (label: string, fn: () => unknown) => {
+        const t0 = Date.now();
+        fn();
+        const ms = Date.now() - t0;
+        if (ms > BUDGET_MS) slow.push(`${label}: ${ms}ms`);
+      };
+      time('outputUrls', () => outputUrls(text));
+      time('inspect', () => guard.inspect([{ role: 'user', content: text }]));
+      time('inspectOutput', () => guard.inspectOutput(text, [{ role: 'system', content: text.slice(0, 2000) }]));
+      expect(slow).toEqual([]);
     });
   }
 });

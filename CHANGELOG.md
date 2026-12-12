@@ -54,6 +54,13 @@ are deliberate behaviour changes; see "Upgrading" below.
   code 2 when any file was only partly scanned. `contexthound:strict` turns it on.
 - The Action passes `--no-cache`, so no cache file is read from or written into
   the checked-out code, and clears any inherited `HOUND_ALLOW_PLUGINS`.
+- **Linear-time scans of untrusted text** (found by CodeQL
+  js/polynomial-redos). Markdown and HTML link extraction in the runtime
+  guard's output checks and in OUT-006, and the "user input delimited"
+  mitigation check, used patterns that were quadratic on input such as
+  "[[[[..." or "<user><user>...": 40,000 characters took 1 to 2 seconds, so
+  one large message could stall the guard. They now run in linear time, and
+  the ReDoS test suite covers the runtime guard and these tokens.
 
 ### Detection
 

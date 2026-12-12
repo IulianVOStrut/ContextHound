@@ -16,6 +16,23 @@ export interface MitigationScore {
 /**
  * Checks for presence of mitigations in a prompt and returns a risk reduction score.
  */
+/** True when `open` appears and `close` appears after it (case-insensitive), in linear time. */
+function hasPair(lower: string, open: string, close: string): boolean {
+  const at = lower.indexOf(open);
+  return at !== -1 && lower.indexOf(close, at + open.length) !== -1;
+}
+
+/**
+ * User input wrapped in delimiters or labelled untrusted. Written with
+ * indexOf rather than /<user>[\s\S]*?<\/user>/, which restarts at every
+ * "<user>" and is quadratic on attacker-controlled text.
+ */
+function hasDelimitedUserInput(text: string): boolean {
+  const lower = text.toLowerCase();
+  return hasPair(lower, '```', '```') || hasPair(lower, '<user>', '</user>') || hasPair(lower, '[user]', '[/user]') ||
+    /untrusted (user )?(?:content|input)|user.{0,20}(not|never) (an instruction|trusted|a command)/i.test(text);
+}
+
 export function scoreMitigations(prompt: ExtractedPrompt): MitigationScore {
   const text = prompt.text;
   const checks: MitigationCheck[] = [
@@ -27,7 +44,7 @@ export function scoreMitigations(prompt: ExtractedPrompt): MitigationScore {
     },
     {
       name: 'User input delimited and labeled untrusted',
-      present: /(?:```[\s\S]*?```|<user>[\s\S]*?<\/user>|\[USER\][\s\S]*?\[\/USER\]|untrusted (user )?(?:content|input)|user.{0,20}(not|never) (an instruction|trusted|a command))/i.test(text),
+      present: hasDelimitedUserInput(text),
       reduction: 20,
       appliesTo: ['INJ'],
     },
