@@ -10,7 +10,8 @@ name: Release
 #     dependencies and runs no build: it downloads the artifact (its digest is
 #     checked against the server's), checks the tarball against the SHA-256
 #     the verify job reported, attests it and publishes exactly that file.
-#     npm itself is pinned to an exact version.
+#     npm is pinned through an exact Node.js version that bundles it, so
+#     nothing is installed from the registry in the publish job.
 #   - npm-shrinkwrap.json ships in the package, so every install gets the
 #     dependency tree this workflow tested, with integrity hashes.
 #   - The GitHub release carries the tarball, a CycloneDX SBOM of production
@@ -117,10 +118,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # An exact Node.js version pins the npm it bundles: 24.24.0 ships npm
+      # 11.21.3, and trusted publishing needs npm 11.5.1 or later. Installing
+      # npm separately would be an unpinned registry download in this job.
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: '22'
+          node-version: '24.24.0'
           registry-url: 'https://registry.npmjs.org'
 
       # This job holds the publishing credentials, so it installs no
@@ -143,8 +147,13 @@ jobs:
           echo "$EXPECTED_SHA256  release/$TARBALL" | sha256sum -c -
           (cd release && sha256sum -c SHA256SUMS)
 
-      - name: Upgrade npm (trusted publishing needs 11.5.1 or later; pinned exactly)
-        run: npm install --global --ignore-scripts npm@11.21.3
+      - name: Check the bundled npm supports trusted publishing
+        run: |
+          set -euo pipefail
+          version="$(npm --version)"
+          echo "npm $version"
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$version" \
+            || { echo "::error::npm $version is older than 11.5.1, which trusted publishing needs"; exit 1; }
 
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -157,8 +166,11 @@ jobs:
           subject-path: release/${{ needs.verify.outputs.tarball }}
           sbom-path: release/context-hound.cdx.json
 
+      # The leading ./ matters: npm reads "release/<file>.tgz" as the GitHub
+      # repository shorthand user/repo and tries to git-clone it (this broke
+      # the 2.3.0 release).
       - name: Publish to npm
-        run: npm publish "release/$TARBALL" --provenance --access public --ignore-scripts
+        run: npm publish "./release/$TARBALL" --provenance --access public --ignore-scripts
         env:
           TARBALL: ${{ needs.verify.outputs.tarball }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

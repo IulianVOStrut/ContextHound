@@ -161,14 +161,17 @@ describe('workflows', () => {
     expect(verify).toMatch(/tarball-sha256: \$\{\{ steps\.pack\.outputs\.sha256 \}\}/);
     // The publish job runs no dependency or repository code: no install, no
     // build, no pack (npm pack runs the prepare script even with --ignore-scripts).
-    for (const forbidden of [/npm ci\b/, /npm install(?! --global --ignore-scripts npm@)/, /npm run /, /npm pack/, /npx /]) {
+    for (const forbidden of [/npm ci\b/, /npm install\b/, /npm i\b/, /npm run /, /npm pack/, /npx /]) {
       expect(publish).not.toMatch(forbidden);
     }
     expect(publish).toMatch(/uses: actions\/download-artifact@[0-9a-f]{40} # v\d/);
     expect(publish).toMatch(/digest-mismatch: error/);
     expect(publish).toMatch(/sha256sum -c/);
-    expect(publish).toMatch(/npm install --global --ignore-scripts npm@\d+\.\d+\.\d+\b/);
-    expect(publish).toMatch(/npm publish "release\/\$TARBALL" --provenance/);
+    // npm is pinned through an exact Node.js version (no registry install),
+    // and the job checks it is new enough for trusted publishing.
+    expect(publish).toMatch(/node-version: '\d+\.\d+\.\d+'/);
+    expect(publish).toMatch(/npm --version/);
+    expect(publish).toMatch(/npm publish "\.\/release\/\$TARBALL" --provenance/);
     // Check the digest before attesting or publishing.
     expect(publish.indexOf('sha256sum -c')).toBeLessThan(publish.indexOf('actions/attest@'));
     expect(publish.indexOf('sha256sum -c')).toBeLessThan(publish.indexOf('npm publish'));
@@ -209,6 +212,17 @@ describe('workflows', () => {
     const badge = '[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/IulianVOStrut/ContextHound/badge)](https://scorecard.dev/viewer/?uri=github.com/IulianVOStrut/ContextHound)';
     const publishes = /publish_results: true/.test(read('scorecard.yml'));
     expect(readme.includes(badge)).toBe(publishes);
+  });
+
+  it('every npm publish of a file uses an explicit relative or absolute path', () => {
+    // npm reads "dir/file.tgz" as the GitHub shorthand user/repo and tries to
+    // git-clone it; this broke the 2.3.0 release.
+    for (const f of files) {
+      for (const m of read(f).matchAll(/npm publish\s+("?)([^\s"]+)\1/g)) {
+        if (m[2].startsWith('-')) continue;
+        expect(`${f}: ${m[2]}`).toMatch(/: (?:\.\.?\/|\/)/);
+      }
+    }
   });
 
   it('the published package ships npm-shrinkwrap.json', () => {
