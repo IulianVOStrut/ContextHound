@@ -1,6 +1,6 @@
 import path from 'path';
 import type { Rule, RuleMatch } from './types.js';
-import { maskSecrets } from './exfiltration.js';
+import { maskSecrets } from './secrets.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 
 /**

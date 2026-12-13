@@ -1,6 +1,6 @@
 {
   "name": "context-hound",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "description": "Developer-first prompt-injection scanner for CI and local use",
   "main": "dist/index.js",
   "exports": {
@@ -12,6 +12,10 @@
       "types": "./dist/runtime/index.d.ts",
       "default": "./dist/runtime/index.js"
     },
+    "./telemetry": {
+      "types": "./dist/runtime/telemetry.d.ts",
+      "default": "./dist/runtime/telemetry.js"
+    },
     "./schema.json": "./schema/contexthoundrc.schema.json",
     "./package.json": "./package.json"
   },
@@ -20,7 +24,8 @@
   },
   "files": [
     "dist/",
-    "schema/"
+    "schema/",
+    "npm-shrinkwrap.json"
   ],
   "repository": {
     "type": "git",

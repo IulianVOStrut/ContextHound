@@ -1,0 +1,31 @@
+title: ContextHound guard blocked an LLM request or response
+id: b49439a2-fbf9-4e7c-8bde-3bc322874f41
+status: experimental
+description: >
+  The ContextHound runtime guard blocked a model call: a critical finding in
+  the messages sent to the model (prompt injection, jailbreak, exfiltration
+  instruction) or in what it returned (data beacon, secret, canary). Events are
+  produced by toEcsEvent() from context-hound/telemetry.
+references:
+  - https://github.com/IulianVOStrut/ContextHound#library-usage
+author: ContextHound
+date: 2026-12-12
+tags:
+  - detection.threat-hunting
+logsource:
+  product: contexthound
+  service: guard
+detection:
+  selection:
+    event.dataset: contexthound.guard
+    contexthound.blocked: true
+  condition: selection
+fields:
+  - rule.id
+  - threat.technique.id
+  - contexthound.stage
+  - labels.session_id
+  - user.hash
+falsepositives:
+  - Red-team or evaluation traffic that deliberately sends attack prompts
+level: high

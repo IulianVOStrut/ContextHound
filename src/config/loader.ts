@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import type { AuditConfig, Confidence, FailOn, OutputFormat } from '../types.js';
+import type { AuditConfig, Confidence, FailOn, OutputFormat, SuppressionMode } from '../types.js';
 import { DEFAULT_CONFIG } from './defaults.js';
 import { CONFIDENCE_LEVELS, FAIL_ON_LEVELS, validateConfigObject } from './schema.js';
 
@@ -34,14 +34,29 @@ interface RcFile {
   diff?: string | true;
   reportUnusedSuppressions?: boolean;
   gitignore?: boolean;
+  houndignore?: boolean;
+  lockedRules?: string[];
+  suppressions?: SuppressionMode;
+  failOnSkipped?: boolean;
+}
+
+export interface LoadConfigOptions {
+  /**
+   * Do not look for a config file in the scanned directory, and do not apply
+   * its .houndignore. Use this when the directory holds untrusted code, such
+   * as a pull request: otherwise the code under review chooses its own gates.
+   * An explicit path (configPath or HOUND_CONFIG) is still read.
+   */
+  ignoreRepoConfig?: boolean;
 }
 
 /** Shareable configs available as `"extends": "contexthound:<name>"`. */
 export const BUILTIN_CONFIGS: Record<string, RcFile> = {
   // Fail on high and critical findings; skip low-confidence rules.
   'contexthound:recommended': { failOn: 'high', minConfidence: 'medium' },
-  // Fail on medium and above, and on any single file scoring 60 or more.
-  'contexthound:strict': { failOn: 'medium', failFileThreshold: 60 },
+  // Fail on medium and above, on any single file scoring 60 or more, and when
+  // a file is too large to scan in full.
+  'contexthound:strict': { failOn: 'medium', failFileThreshold: 60, failOnSkipped: true },
 };
 
 /** Config files looked for in the scan directory, in order. */
@@ -176,14 +191,14 @@ function envEnum<T extends string>(name: string, values: readonly T[]): T | unde
   return value as T;
 }
 
-export function loadConfig(configPath?: string, cwd: string = process.cwd()): AuditConfig {
+export function loadConfig(configPath?: string, cwd: string = process.cwd(), options: LoadConfigOptions = {}): AuditConfig {
   // HOUND_CONFIG env var can specify an alternative config path
   const explicit = Boolean(configPath || process.env.HOUND_CONFIG);
   const resolvedConfigPath = configPath
     ? path.resolve(configPath)
     : process.env.HOUND_CONFIG
       ? path.resolve(process.env.HOUND_CONFIG)
-      : findImplicitConfig(cwd);
+      : options.ignoreRepoConfig ? null : findImplicitConfig(cwd);
 
   const rc = resolvedConfigPath ? readRcFile(resolvedConfigPath, explicit) : {};
 
@@ -209,6 +224,10 @@ export function loadConfig(configPath?: string, cwd: string = process.cwd()): Au
     diff: rc.diff === true ? 'origin/main' : rc.diff,
     reportUnusedSuppressions: rc.reportUnusedSuppressions,
     gitignore: rc.gitignore,
+    houndignore: options.ignoreRepoConfig ? false : rc.houndignore,
+    lockedRules: rc.lockedRules,
+    suppressions: rc.suppressions,
+    failOnSkipped: rc.failOnSkipped,
   };
 
   // Apply environment variable overrides (priority: CLI > env > config > default)

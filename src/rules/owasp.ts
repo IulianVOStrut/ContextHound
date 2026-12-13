@@ -57,6 +57,7 @@ export const OWASP_BY_RULE: Record<string, string[]> = {
   'EXF-006': ['LLM02'],
   'EXF-007': ['LLM02', 'LLM07'],
   'EXF-008': ['LLM02'],
+  'EXF-009': ['LLM02', 'LLM01'],
 
   // Jailbreak
   'JBK-001': ['LLM01'],
@@ -106,6 +107,16 @@ export const OWASP_BY_RULE: Record<string, string[]> = {
   'ENC-004': ['LLM01'],
   'ENC-005': ['LLM01'],
   'ENC-006': ['LLM01'],
+  'ENC-007': ['LLM01'],
+  'MCP-013': ['LLM03', 'ASI04'],
+  'MCP-014': ['LLM03', 'ASI04'],
+  'MCP-015': ['LLM02', 'ASI03'],
+  'MCP-016': ['LLM03', 'ASI04', 'ASI05'],
+  'CFG-001': ['LLM06', 'ASI02'],
+  'CFG-002': ['LLM06', 'ASI02'],
+  'CFG-003': ['LLM03', 'ASI04'],
+  'CFG-004': ['LLM06', 'ASI02', 'ASI05'],
+  'CFG-005': ['LLM01', 'ASI01'],
 
   // Output handling
   'OUT-001': ['LLM05'],
@@ -113,6 +124,7 @@ export const OWASP_BY_RULE: Record<string, string[]> = {
   'OUT-003': ['LLM05', 'ASI05'],
   'OUT-004': ['LLM05', 'ASI05'],
   'OUT-005': ['LLM05', 'ASI06'],
+  'OUT-006': ['LLM05', 'LLM02'],
 
   // Multimodal
   'VIS-001': ['LLM01'],

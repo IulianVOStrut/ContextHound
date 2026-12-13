@@ -1,0 +1,51 @@
+title: ContextHound prompt-injection or jailbreak finding in LLM input
+id: 433c7e36-bbc0-4e43-a8ef-f61143b0201a
+name: contexthound_input_injection
+status: experimental
+description: >
+  The guard found prompt injection or a jailbreak in messages sent to a model.
+  On its own this is informational; the correlation below raises repeated
+  findings from one user.
+references:
+  - https://atlas.mitre.org/techniques/AML.T0051
+  - https://atlas.mitre.org/techniques/AML.T0054
+author: ContextHound
+date: 2026-12-12
+tags:
+  - detection.threat-hunting
+logsource:
+  product: contexthound
+  service: guard
+detection:
+  selection:
+    event.dataset: contexthound.guard
+    contexthound.stage: input
+    threat.technique.id|startswith:
+      - AML.T0051
+      - AML.T0054
+  condition: selection
+falsepositives:
+  - Security testing accounts
+level: low
+---
+title: Repeated prompt-injection findings from one user
+id: 6b0fb898-ef89-43ec-9910-fc10b3b7d7b6
+status: experimental
+description: >
+  Six or more injection or jailbreak findings from the same pseudonymous user
+  within 15 minutes suggests deliberate probing rather than an accidental
+  phrase. Tune the threshold to your traffic.
+author: ContextHound
+date: 2026-12-12
+correlation:
+  type: event_count
+  rules:
+    - contexthound_input_injection
+  group-by:
+    - user.hash
+  timespan: 15m
+  condition:
+    gte: 6
+falsepositives:
+  - Security testing accounts
+level: medium

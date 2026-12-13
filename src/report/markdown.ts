@@ -1,6 +1,7 @@
 import type { ScanResult, Severity } from '../types.js';
 import { escapeHtml, escapeMarkdownCell, markdownCode } from './sanitize.js';
 import { owaspLabel } from '../rules/owasp.js';
+import { cweLabel, cweUrl, atlasLabel, atlasUrl } from '../rules/taxonomy.js';
 
 export function buildMarkdownReport(result: ScanResult): string {
   const passed = result.passed;
@@ -55,6 +56,14 @@ export function buildMarkdownReport(result: ScanResult): string {
         lines.push('');
         if (f.mitre) {
           lines.push(`**MITRE ATT&CK:** [${f.mitre}](https://attack.mitre.org/techniques/${f.mitre.replace('.', '/')})`);
+          lines.push('');
+        }
+        if (f.cwe?.length) {
+          lines.push(`**CWE:** ${f.cwe.map(id => `[${escapeHtml(cweLabel(id))}](${cweUrl(id)})`).join(', ')}`);
+          lines.push('');
+        }
+        if (f.atlas?.length) {
+          lines.push(`**MITRE ATLAS:** ${f.atlas.map(id => `[${escapeHtml(atlasLabel(id))}](${atlasUrl(id)})`).join(', ')}`);
           lines.push('');
         }
         if (f.owasp?.length) {

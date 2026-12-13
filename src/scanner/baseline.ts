@@ -61,10 +61,12 @@ export function applyBaseline(
     if (findings.length > 0) files.push({ file: fr.file, findings, fileScore: scoreFile(findings) });
   }
 
-  const rebuilt = buildScanResult(files, config);
+  const rebuilt = buildScanResult(files, config, result.skippedFiles);
   if (result.suppressedCount !== undefined) rebuilt.suppressedCount = result.suppressedCount;
   if (result.unusedSuppressions !== undefined) rebuilt.unusedSuppressions = result.unusedSuppressions;
   if (result.skippedFiles !== undefined) rebuilt.skippedFiles = result.skippedFiles;
+  if (result.ignoredSuppressions !== undefined) rebuilt.ignoredSuppressions = result.ignoredSuppressions;
+  if (result.suppressedFindings !== undefined) rebuilt.suppressedFindings = result.suppressedFindings;
 
   return {
     result: rebuilt,

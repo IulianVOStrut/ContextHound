@@ -72,7 +72,7 @@ describe('plugin rules on documentation', () => {
     const rule = (id: string, docs?: boolean) => `module.exports = { id: '${id}', title: 't', severity: 'high', confidence: 'high', category: 'injection', remediation: '-',${docs === undefined ? '' : ` docs: ${docs},`} check(p) { return p.text.includes('MAGIC_TOKEN_VALUE') ? [{ evidence: 'x', lineStart: 1, lineEnd: 1 }] : []; } };`;
     fs.writeFileSync(path.join(dir, 'default.js'), rule('PLG-001'));
     fs.writeFileSync(path.join(dir, 'optout.js'), rule('PLG-002', false));
-    const result = await runScan(dir, { ...DEFAULT_CONFIG, include: ['*.md'], cache: false, plugins: ['./default.js', './optout.js'] });
+    const result = await runScan(dir, { ...DEFAULT_CONFIG, include: ['*.md'], cache: false, allowPlugins: true, plugins: ['./default.js', './optout.js'] });
     expect(result.allFindings.map(f => f.id)).toEqual(['PLG-001']);
   });
 });

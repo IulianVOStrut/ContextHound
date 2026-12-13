@@ -1,5 +1,24 @@
 import type { Rule, RuleMatch } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
+import { isConfusableLetter } from '../scanner/unicode.js';
+
+const WORD_RE = /[\p{L}\p{M}]+/gu;
+const LATIN_LETTER_RE = /[A-Za-z]/;
+
+/** Words on a line that mix Latin letters with Cyrillic or Greek look-alikes. */
+function mixedScriptWords(line: string): string[] {
+  const found: string[] = [];
+  for (const word of line.match(WORD_RE) ?? []) {
+    if (word.length < 3 || !LATIN_LETTER_RE.test(word)) continue;
+    if ([...word].some(isConfusableLetter)) found.push(word);
+  }
+  return found;
+}
+
+/** "Ign<U+043E>re": the word with each look-alike letter shown as its code point. */
+function revealConfusables(word: string): string {
+  return [...word].map(ch => (isConfusableLetter(ch) ? `<U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}>` : ch)).join('');
+}
 
 function matchPattern(prompt: ExtractedPrompt, pattern: RegExp): RuleMatch[] {
   const results: RuleMatch[] = [];
@@ -84,7 +103,10 @@ export const encodingRules: Rule[] = [
         /(?:ignore|system|developer|tool|execute|override|instruction|forget|bypass|always|never)\b/i;
 
       lines.forEach((line, i) => {
-        if (hiddenUnicodePattern.test(line) && instructionContextPattern.test(line)) {
+        // Test the keywords with the hidden characters removed: "ign\u200Bore"
+        // must still count as "ignore", or splitting every keyword would hide
+        // the line from the very rule that looks for hidden characters.
+        if (hiddenUnicodePattern.test(line) && instructionContextPattern.test(line.replace(/[\u200B-\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069\uFEFF]/g, ''))) {
           results.push({
             evidence: `[hidden Unicode] ${line.trim().replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '\u26AF')}`,
             lineStart: prompt.lineStart + i,
@@ -195,6 +217,30 @@ export const encodingRules: Rule[] = [
       const pattern =
         /rot[\s_-]?13\s*\(|codecs\.encode\s*\([^)]*['"]rot.13['"]|charCodeAt\s*\([^)]*\)\s*[+\-]\s*13\b/i;
       return matchPattern(prompt, pattern);
+    },
+  },
+  {
+    id: 'ENC-007',
+    title: 'Mixed-script word: Latin letters combined with Cyrillic or Greek look-alikes',
+    severity: 'high',
+    confidence: 'medium',
+    category: 'injection',
+    mitre: 'T1036',
+    remediation:
+      'Replace look-alike Cyrillic or Greek letters with the Latin letters they imitate. A single word that mixes scripts (for example "Ign<U+043E>re" with a Cyrillic o) reads normally to people and models but defeats keyword filters and reviewers. Normalise externally sourced text (NFKC plus a confusables map) before it reaches a prompt or a filter.',
+    docs: true,
+    check(prompt: ExtractedPrompt): RuleMatch[] {
+      const results: RuleMatch[] = [];
+      prompt.text.split('\n').forEach((line, i) => {
+        const words = mixedScriptWords(line);
+        if (words.length === 0) return;
+        results.push({
+          evidence: `[mixed-script] ${words.slice(0, 3).map(revealConfusables).join(', ')}: ${line.trim()}`,
+          lineStart: prompt.lineStart + i,
+          lineEnd: prompt.lineStart + i,
+        });
+      });
+      return results;
     },
   },
 ];

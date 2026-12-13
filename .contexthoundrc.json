@@ -35,6 +35,7 @@
     "**/*.min.js",
     "**/*.lock",
     "**/package-lock.json",
+    "**/npm-shrinkwrap.json",
     "**/attacks/**",
     "**/benchmarks/**",
     "**/scripts/**",

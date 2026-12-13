@@ -1,5 +1,6 @@
 import type { Finding, Severity, Confidence } from '../types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
+import { maskSecrets } from './secrets.js';
 
 export interface RuleMatch {
   evidence: string;
@@ -16,6 +17,10 @@ export interface Rule {
   mitre?: string;
   /** OWASP LLM Top 10 (LLM01-LLM10) and Agentic Top 10 (ASI01-ASI10) IDs. */
   owasp?: string[];
+  /** CWE IDs, e.g. ["CWE-1427"]. Assigned from rules/taxonomy.ts. */
+  cwe?: string[];
+  /** MITRE ATLAS technique IDs, e.g. ["AML.T0051.001"]. Assigned from rules/taxonomy.ts. */
+  atlas?: string[];
   remediation: string;
   /**
    * Also run on general documentation (README, changelogs, datasets), not just
@@ -23,6 +28,11 @@ export interface Rule {
    * hidden characters, real secret values, hidden instructions.
    */
   docs?: boolean;
+  /**
+   * Run only on agent and MCP configuration files (the whole-file `config`
+   * prompts), and on nothing else. Other rules never see those prompts.
+   */
+  configFiles?: boolean;
   /**
    * Safe automatic fix for one reported line: returns the corrected line.
    * Only for changes that cannot alter program behaviour, such as removing
@@ -79,7 +89,10 @@ export function ruleToFinding(rule: Rule, match: RuleMatch, filePath: string): F
     title: rule.title,
     severity: rule.severity,
     confidence: rule.confidence,
-    evidence: match.evidence.slice(0, 200),
+    // Every rule's evidence is masked, not only the secret rules': a jailbreak
+    // or injection line can carry a credential too, and evidence ends up in
+    // SARIF uploads, PR comments and SIEM events.
+    evidence: maskSecrets(match.evidence).slice(0, 200),
     file: filePath,
     lineStart: match.lineStart,
     lineEnd: match.lineEnd,
@@ -87,5 +100,7 @@ export function ruleToFinding(rule: Rule, match: RuleMatch, filePath: string): F
     riskPoints: calcRiskPoints(rule.severity, rule.confidence),
     ...(rule.mitre !== undefined && { mitre: rule.mitre }),
     ...(rule.owasp?.length && { owasp: rule.owasp }),
+    ...(rule.cwe?.length && { cwe: rule.cwe }),
+    ...(rule.atlas?.length && { atlas: rule.atlas }),
   };
 }

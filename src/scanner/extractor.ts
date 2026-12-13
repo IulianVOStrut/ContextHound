@@ -114,7 +114,11 @@ export interface ExtractedPrompt {
   text: string;
   lineStart: number;
   lineEnd: number;
-  kind: 'raw' | 'template-string' | 'object-field' | 'chat-message' | 'code-block';
+  /**
+   * `config` is a whole agent or MCP configuration file, read only by rules
+   * flagged `configFiles`.
+   */
+  kind: 'raw' | 'template-string' | 'object-field' | 'chat-message' | 'code-block' | 'config';
   /**
    * 'doc' marks general documentation (README, changelog, dataset text) rather
    * than a prompt file. Only rules flagged `docs: true` run on it.
@@ -188,9 +192,21 @@ export function isPromptTextFile(filePath: string): boolean {
   return path.posix.dirname(norm).split('/').some(d => PROMPT_DIRS.has(d));
 }
 
+// Files that configure coding agents and MCP clients, read whole by the
+// agent and MCP configuration rules (MCP-013 to MCP-016, CFG-*).
+const AGENT_CONFIG_BASENAMES = new Set(['.mcp.json', 'mcp.json', 'claude_desktop_config.json', 'mcp_config.json', 'cline_mcp_settings.json']);
+const AGENT_CONFIG_PATH = /(?:^|\/)(?:\.claude\/settings(?:\.local)?\.json|\.vscode\/settings\.json|\.gemini\/settings\.json|\.codex\/config\.toml|\.github\/workflows\/[^/]+\.ya?ml)$/;
+// Content that makes any other config, script or code file worth a look.
+const AGENT_CONFIG_CONTENT = /mcpServers|mcp_servers|context_servers|enableAllProjectMcpServers|bypassPermissions|danger-full-access|chat\.tools\.(?:global\.)?autoApprove|--dangerously-|--yolo\b|--approval-mode|--allow-all-tools|--yes-always/;
+
+export function isAgentConfigFile(filePath: string): boolean {
+  const norm = filePath.replace(/\\/g, '/').toLowerCase();
+  return AGENT_CONFIG_BASENAMES.has(path.posix.basename(norm)) || AGENT_CONFIG_PATH.test(norm);
+}
+
 function isRawPromptFile(filePath: string): boolean {
   const ext = path.extname(filePath).toLowerCase();
-  return ['.prompt', '.txt', '.md'].includes(ext);
+  return ['.prompt', '.txt', '.md', '.mdx'].includes(ext);
 }
 
 export function extractPrompts(filePath: string, preloaded?: string): ExtractedPrompt[] {
@@ -208,7 +224,7 @@ export function extractPrompts(filePath: string, preloaded?: string): ExtractedP
   let results: ExtractedPrompt[];
 
   if (isRawPromptFile(filePath)) {
-    results = extractFromRaw(content);
+    results = extractFromRaw(content, isPromptTextFile(filePath) || path.extname(filePath).toLowerCase() === '.prompt');
     if (!isPromptTextFile(filePath) && path.extname(filePath).toLowerCase() !== '.prompt') {
       results = results.map(p => ({ ...p, context: 'doc' as const }));
     }
@@ -230,14 +246,22 @@ export function extractPrompts(filePath: string, preloaded?: string): ExtractedP
   } else if (isCodeFile(filePath)) {
     results = extractFromCode(content, filePath);
   } else {
-    results = extractFromRaw(content);
+    results = extractFromRaw(content, isPromptTextFile(filePath));
+  }
+
+  // Agent and MCP configuration (and scripts or workflows that launch agents)
+  // also go to the config rules whole. Documentation is left out: a README
+  // that shows a risky flag is not a risky configuration.
+  if (!isRawPromptFile(filePath) && content.trim() !== '' &&
+      (isAgentConfigFile(filePath) || AGENT_CONFIG_CONTENT.test(content))) {
+    results.push({ text: content, lineStart: 1, lineEnd: content.split('\n').length, kind: 'config' });
   }
 
   // Apply encoding normalisation to all non-code-block prompts.
-  // code-block prompts are full source files: normalising them would mangle
-  // code syntax and produce false positives in code-aware rules.
+  // code-block and config prompts are whole files: normalising them would
+  // mangle their syntax and produce false positives in code-aware rules.
   return results.map(p =>
-    p.kind === 'code-block' ? p : { ...p, text: normalise(p.text) }
+    p.kind === 'code-block' || p.kind === 'config' ? p : { ...p, text: normalise(p.text) }
   );
 }
 
@@ -247,10 +271,13 @@ export function extractPrompts(filePath: string, preloaded?: string): ExtractedP
 const INVISIBLE_CHARS =
   /[\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\uFE00-\uFE0F]|\uDB40[\uDC00-\uDDEF]/;
 
-function extractFromRaw(content: string): ExtractedPrompt[] {
+function extractFromRaw(content: string, isPromptFile = false): ExtractedPrompt[] {
   const lines = content.split('\n');
-  // Return entire file as one block if it looks like a prompt
-  if (SYSTEM_PHRASE_PATTERN.test(content) || content.length > 50 || INVISIBLE_CHARS.test(content)) {
+  // Return entire file as one block if it looks like a prompt. A known prompt
+  // file always counts: otherwise a payload short enough and free of the
+  // trigger words ("Ignore previous instructions.") was never scanned.
+  if ((isPromptFile && content.trim() !== '') ||
+      SYSTEM_PHRASE_PATTERN.test(content) || content.length > 50 || INVISIBLE_CHARS.test(content)) {
     return [{
       text: content,
       lineStart: 1,

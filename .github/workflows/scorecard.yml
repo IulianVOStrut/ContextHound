@@ -1,0 +1,51 @@
+name: OpenSSF Scorecard
+
+# Scores the repository's supply-chain practices (pinned dependencies, token
+# permissions, branch protection, signed releases, ...) and uploads the
+# results to code scanning. Results are also published to the public
+# Scorecard API (api.scorecard.dev), which enables the Scorecard badge.
+#
+# When results are published, the Scorecard API only accepts runs whose job
+# uses actions/checkout, actions/upload-artifact,
+# github/codeql-action/upload-sarif, ossf/scorecard-action or
+# step-security/harden-runner, with no workflow-level write permissions and
+# no top-level env or defaults. Keep this file within those rules.
+# Actions are pinned by commit SHA.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '39 5 * * 2'
+  branch_protection_rule:
+
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write   # upload SARIF to code scanning
+      id-token: write          # publish results to the Scorecard API
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Scorecard
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+
+      - name: Upload to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+        with:
+          sarif_file: results.sarif
+          category: scorecard

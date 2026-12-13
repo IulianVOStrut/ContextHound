@@ -2,6 +2,7 @@ import type { ScanResult, Finding, Severity, Confidence } from '../types.js';
 import type { Rule } from '../rules/types.js';
 import { allRules } from '../rules/index.js';
 import { owaspLabel } from '../rules/owasp.js';
+import { cweTag, cweLabel, cweUrl, atlasLabel, atlasUrl } from '../rules/taxonomy.js';
 import { VERSION } from '../version.js';
 import { FINGERPRINT_VERSION } from '../scanner/fingerprint.js';
 
@@ -50,6 +51,8 @@ interface SarifResult {
   message: { text: string };
   locations: SarifLocation[];
   partialFingerprints?: Record<string, string>;
+  /** inSource: silenced by a hound-disable comment in the scanned file. */
+  suppressions?: Array<{ kind: 'inSource'; status: 'accepted'; justification?: string; location?: SarifLocation }>;
   properties: { confidence: string; severity: string };
 }
 
@@ -65,7 +68,7 @@ interface SarifInvocation {
   toolExecutionNotifications: {
     level: string;
     message: { text: string };
-    locations?: { physicalLocation: { artifactLocation: { uri: string; uriBaseId: string } } }[];
+    locations?: { physicalLocation: { artifactLocation: { uri: string; uriBaseId: string }; region?: { startLine: number } } }[];
   }[];
 }
 
@@ -79,6 +82,8 @@ interface RuleInfo {
   category?: string;
   mitre?: string;
   owasp?: string[];
+  cwe?: string[];
+  atlas?: string[];
 }
 
 function severityToLevel(severity: string): string {
@@ -112,6 +117,8 @@ function toSarifRule(info: RuleInfo): SarifRule {
   if (info.category) tags.push(info.category);
   if (info.mitre) tags.push(`attack:${info.mitre}`);
   for (const id of info.owasp ?? []) tags.push(`owasp:${id}`);
+  for (const id of info.cwe ?? []) tags.push(cweTag(id));
+  for (const id of info.atlas ?? []) tags.push(`atlas:${id}`);
 
   const markdown = [
     `**${info.id}: ${info.title}**`,
@@ -121,6 +128,8 @@ function toSarifRule(info: RuleInfo): SarifRule {
     `**Remediation:** ${info.remediation}`,
     ...(info.mitre ? ['', `MITRE ATT&CK: [${info.mitre}](${mitreUri(info.mitre)})`] : []),
     ...(info.owasp?.length ? ['', `OWASP: ${info.owasp.map(owaspLabel).join(', ')}`] : []),
+    ...(info.cwe?.length ? ['', `CWE: ${info.cwe.map(id => `[${cweLabel(id)}](${cweUrl(id)})`).join(', ')}`] : []),
+    ...(info.atlas?.length ? ['', `MITRE ATLAS: ${info.atlas.map(id => `[${atlasLabel(id)}](${atlasUrl(id)})`).join(', ')}`] : []),
     '',
     `Run \`hound explain ${info.id}\` for details and the suppression comment.`,
   ].join('\n');
@@ -157,8 +166,9 @@ export function buildSarifReport(result: ScanResult, rules: readonly Rule[] = al
   };
   for (const rule of rules) add(rule);
   for (const finding of result.allFindings) add(finding);
+  for (const finding of result.suppressedFindings ?? []) add(finding);
 
-  const results: SarifResult[] = result.allFindings.map((f: Finding) => ({
+  const toResult = (f: Finding): SarifResult => ({
     ruleId: f.id,
     ruleIndex: indexById.get(f.id) as number,
     level: severityToLevel(f.severity),
@@ -177,13 +187,43 @@ export function buildSarifReport(result: ScanResult, rules: readonly Rule[] = al
     }],
     ...(f.fingerprint && { partialFingerprints: { [FINGERPRINT_VERSION]: f.fingerprint } }),
     properties: { confidence: f.confidence, severity: f.severity },
-  }));
+  });
+  // Suppressed findings are reported too, marked as suppressed in source, so
+  // code scanning and auditors can see what was silenced and why.
+  const results: SarifResult[] = [
+    ...result.allFindings.map(toResult),
+    ...(result.suppressedFindings ?? []).map(f => ({
+      ...toResult(f),
+      suppressions: [{
+        kind: 'inSource' as const,
+        status: 'accepted' as const,
+        ...(f.suppression.justification && { justification: f.suppression.justification }),
+        location: {
+          physicalLocation: {
+            artifactLocation: { uri: f.file.replace(/\\/g, '/'), uriBaseId: '%SRCROOT%' },
+            region: { startLine: f.suppression.line, endLine: f.suppression.line },
+          },
+        },
+      }],
+    })),
+  ];
 
   const notifications: SarifInvocation['toolExecutionNotifications'] = (result.skippedFiles ?? []).map(s => ({
     level: 'warning',
-    message: { text: `Skipped ${s.file}: ${s.size} bytes is over the maxFileSize limit.` },
+    message: {
+      text: s.scannedBytes !== undefined
+        ? `Partly scanned ${s.file}: ${s.size} bytes is over the maxFileSize limit, so only the first and last ${s.scannedBytes} bytes were scanned.`
+        : `Skipped ${s.file}: ${s.size} bytes is over the maxFileSize limit.`,
+    },
     locations: [{ physicalLocation: { artifactLocation: { uri: s.file.replace(/\\/g, '/'), uriBaseId: '%SRCROOT%' } } }],
   }));
+  for (const i of result.ignoredSuppressions ?? []) {
+    notifications.push({
+      level: 'warning',
+      message: { text: `Ignored the inline suppression at ${i.file}:${i.line} (${i.why}).` },
+      locations: [{ physicalLocation: { artifactLocation: { uri: i.file.replace(/\\/g, '/'), uriBaseId: '%SRCROOT%' }, region: { startLine: i.line } } }],
+    });
+  }
   if (result.suppressedCount) {
     notifications.push({
       level: 'note',

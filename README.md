@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/IulianVOStrut/ContextHound/actions/workflows/context-hound.yml/badge.svg)](https://github.com/IulianVOStrut/ContextHound/actions/workflows/context-hound.yml)
 [![npm](https://img.shields.io/npm/v/context-hound)](https://www.npmjs.com/package/context-hound)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/IulianVOStrut/ContextHound/badge)](https://scorecard.dev/viewer/?uri=github.com/IulianVOStrut/ContextHound)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20.19-brightgreen)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)](https://www.typescriptlang.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -40,10 +41,11 @@ ContextHound brings static analysis to your prompt layer:
 - Detects **jailbreak-susceptible wording** in your system prompts
 - Identifies **unconstrained agentic tool use** that could be weaponised
 - Detects **RAG corpus poisoning** and retrieved content injected as system instructions
-- Catches **encoding-based smuggling** (Base64 instructions that bypass string filters)
+- Catches **encoding-based smuggling** (Base64 instructions that bypass string filters) and **Unicode obfuscation**: look-alike letters, full-width text, invisible characters and Unicode Tags smuggling are normalised before matching
 - Flags **unsafe LLM output consumption**: JSON without schema validation and Markdown without sanitization
 - Detects **multimodal attack surfaces**: user-supplied image URLs to vision APIs, path traversal via vision message file reads, transcription output fed into prompts, and OCR text injected into system instructions
 - Flags **agentic risks**: unbounded agent loops, unvalidated memory writes, plan injection, and tool parameters receiving system-prompt content
+- Audits **agent and MCP configuration**: unpinned or plaintext MCP servers and credentials in `.mcp.json`-style files, coding agents with permission checks disabled or wildcard shell access, and CI workflows that feed issue or pull request text to an AI agent
 - Rewards **good security practice**: mitigations in your prompts reduce your score
 
 It fits into your existing workflow as a CLI command, an `npm` script, a pre-commit hook or a GitHub Action. It makes no network calls and has four small runtime dependencies.
@@ -54,8 +56,9 @@ It fits into your existing workflow as a CLI command, an `npm` script, a pre-com
 
 | | |
 |---|---|
-| **122 security rules** | Across 15 families: injection, exfiltration, jailbreak, unsafe tool use, command injection, RAG poisoning, encoding and hidden content, output handling, multimodal, agent skills, agentic, MCP, supply chain, resource consumption, persistence |
-| **OWASP mapping** | Every rule carries OWASP Top 10 for LLM Applications (2025) and Agentic Applications (2026) IDs, shown in `hound explain`, `--verbose`, SARIF tags and all reports |
+| **134 security rules** | Across 16 families: injection, exfiltration, jailbreak, unsafe tool use, command injection, RAG poisoning, encoding and hidden content, output handling, multimodal, agent skills, agentic, MCP, agent configuration, supply chain, resource consumption, persistence |
+| **OWASP, CWE and MITRE ATLAS mapping** | Every rule carries OWASP Top 10 for LLM Applications (2025) and Agentic Applications (2026) IDs, CWE IDs (CWE-1427 for prompt injection) and MITRE ATLAS techniques, shown in `hound explain`, `--verbose`, SARIF tags (`external/cwe/cwe-1427`, `atlas:AML.T0051`) and all reports |
+| **SIEM-ready runtime events** | `context-hound/telemetry` turns guard results into ECS events or OCSF Detection Findings with no message content; Sigma and Wazuh rules in [`docs/siem`](docs/siem) |
 | **Numeric risk score (0-100)** | Normalized repo-level score with low, medium, high and critical thresholds |
 | **Mitigation detection** | Explicit safety language in your prompts reduces your score |
 | **9 output formats** | Console, JSON, SARIF, GitHub Annotations, Markdown, JSONL streaming, interactive HTML, CSV and JUnit XML |
@@ -92,6 +95,10 @@ npm install --save-dev context-hound
 ```bash
 npx context-hound scan --dir .
 ```
+
+---
+
+**Verifying what you install.** Releases are published from GitHub Actions with [npm provenance](https://docs.npmjs.com/generating-provenance-statements) (`npm audit signatures` checks it), and the package ships an `npm-shrinkwrap.json`, so every install gets the exact dependency versions the release was tested with, checked against their integrity hashes. Each GitHub release also carries the tarball, a CycloneDX SBOM and SHA-256 checksums, and the tarball has signed build-provenance and SBOM attestations (`gh attestation verify context-hound-<version>.tgz -R IulianVOStrut/ContextHound`).
 
 ---
 
@@ -158,8 +165,11 @@ hound fix --write
 hound scan --format json --out baseline          # save a baseline
 hound scan --baseline baseline.json             # compare future scans against it
 
-# Load a custom rule from a local plugin file
-hound scan  # plugin declared in .contexthoundrc.json "plugins" field
+# Load the custom rule plugins declared in .contexthoundrc.json "plugins" (they run code, so this is opt-in)
+hound scan --allow-plugins
+
+# Scan untrusted code (a pull request): ignore its config and .houndignore, and enforce a policy
+hound scan --ignore-repo-config --policy /path/outside/the/repo/policy.json
 
 # Only run high-confidence rules
 hound scan --config .contexthoundrc.json  # set minConfidence: "high"
@@ -167,8 +177,11 @@ hound scan --config .contexthoundrc.json  # set minConfidence: "high"
 # Fail if any single file scores >= 40
 hound scan --fail-file-threshold 40
 
-# Scan files up to 5 MB (default limit is 1 MiB; 0 = no limit)
+# Scan files up to 5 MB in full (default limit is 1 MiB; 0 = no limit)
 hound scan --max-file-size 5242880
+
+# Fail when a file over the limit could only be partly scanned
+hound scan --fail-on-skipped
 ```
 
 **Exit codes:**
@@ -177,7 +190,7 @@ hound scan --max-file-size 5242880
 |------|---------|
 | `0` | Passed: score below threshold and no `failOn` violation |
 | `1` | Unhandled error or bad arguments |
-| `2` | Threshold breached: repo score at or above the threshold, or a file over `failFileThreshold` |
+| `2` | Threshold breached: repo score at or above the threshold, a file over `failFileThreshold`, or (with `failOnSkipped`) a file only partly scanned |
 | `3` | `--fail-on` violation: a finding at or above that severity |
 
 ---
@@ -224,6 +237,12 @@ Findings appear in your repository's **Security > Code scanning** tab and as ann
 | `node-version` | | Set up this Node.js version first (default: use the runner's Node.js) |
 | `comment` | `false` | On pull requests, post a summary comment and update it on later runs (needs `pull-requests: write`) |
 | `github-token` | `github.token` | Token used for the pull request comment |
+| `comment-author` | detected | Login the token comments as, so the Action updates its own comment. Detected for the default token, personal access tokens and GitHub App tokens |
+| `trust-repo-config` | `true` | Read the scanned directory's `.contexthoundrc.json`, `package.json` `"contexthound"` section and `.houndignore`. Set `false` for pull requests (see below). The `config` input is always read |
+| `policy` | | Path to a [policy file](#scanning-untrusted-code-pull-requests) the config can only make stricter |
+| `suppressions` | config or `any` | Inline suppressions honoured: `any`, `require-rule`, `require-reason` or `none` |
+| `fail-on-skipped` | `false` | Fail when a file over `maxFileSize` was only partly scanned |
+| `allow-plugins` | `false` | Load the JavaScript plugins named in the config. Refused on `pull_request_target` |
 
 Outputs: `score`, `findings`, `passed` and `sarif-file`, for use in later steps.
 
@@ -245,6 +264,19 @@ Outputs: `score`, `findings`, `passed` and `sarif-file`, for use in later steps.
           fail-on: high
 ```
 
+**Pull requests are untrusted input.** The code under review can carry its own `.contexthoundrc.json`, `.houndignore` and `hound-disable` comments. Set `trust-repo-config: false` so its config and `.houndignore` are not read, and `suppressions: require-reason` so a bare `hound-disable-file` cannot silence everything:
+
+```yaml
+      - uses: IulianVOStrut/ContextHound@v2
+        with:
+          fail-on: high
+          trust-repo-config: false
+          suppressions: require-reason
+          fail-on-skipped: true
+```
+
+On a `pull_request` event GitHub runs the workflow file from the pull request itself, so a determined author can edit the workflow too. For a gate that a pull request cannot change, run ContextHound from an organisation [required workflow](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-workflows-to-pass-before-merging) and keep the policy file in that central repository, and protect `.contexthoundrc*` and `.houndignore` with CODEOWNERS.
+
 Scanned content (paths, evidence) is rendered as code, so a malicious pull request cannot inject links, HTML or @mentions into the comment. Only comments posted by `github-actions[bot]` are ever edited. Pull requests from forks get a read-only token, so there the Action logs a warning instead of commenting.
 
 For stricter supply-chain hygiene, pin the Action to a release commit SHA instead of `@v2`.
@@ -259,7 +291,7 @@ For stricter supply-chain hygiene, pin the Action to a release commit SHA instea
         with:
           node-version: '22'
 
-      - run: npm install -g context-hound@2.2.2
+      - run: npm install -g context-hound@2.3.0
 
       - run: hound scan --format console,sarif,github-annotations --out results
 
@@ -308,15 +340,16 @@ Run `hound init` to scaffold a `.contexthoundrc.json`, or create one manually:
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `include` | prompt, Markdown, text, YAML and JSON files, plus `ts tsx mts cts js jsx mjs cjs vue py go rs java kt kts cs php rb swift sh bash hs` | Glob patterns to scan. Run `hound init` to see the full list |
-| `exclude` | dependency, build and virtualenv directories (`node_modules`, `dist`, `build`, `vendor`, `target`, `.venv`, `venv`, `__pycache__`, `.next`, ...), lockfiles, minified JS and ContextHound's own reports | Glob patterns to ignore. Report files written with `--out` are excluded automatically |
+| `include` | prompt, Markdown (`md`, `mdx`), text, YAML and JSON files, coding-agent rules (`*.mdc`, `.cursorrules`, `.windsurfrules`, `.clinerules`), Codex `.codex/config.toml`, plus `ts tsx mts cts js jsx mjs cjs vue py go rs java kt kts cs php rb swift sh bash hs` | Glob patterns to scan. Dot files and directories (`.github/`, `.claude/`, `.cursor/`) are matched too. Run `hound init` to see the full list |
+| `exclude` | dependency, build, cache and virtualenv directories (`node_modules`, `dist`, `build`, `vendor`, `target`, `.git`, `.venv`, `venv`, `__pycache__`, `.next`, `.cache`, ...), lockfiles, minified JS and ContextHound's own reports | Glob patterns to ignore. Report files written with `--out` are excluded automatically |
 | `threshold` | `60` | Fail if repo score is at or above this value (exit code 2) |
 | `formats` | `["console"]` | Output formats: `console`, `json`, `sarif`, `github-annotations`, `markdown`, `jsonl`, `html`, `csv`, `junit`. `--format` overrides this |
 | `out` | auto | Base path for file output |
 | `verbose` | `false` | Show remediations and confidence per finding |
 | `failOn` | unset | Exit code 3 on first finding of: `critical`, `high`, or `medium` |
 | `maxFindings` | unset | Stop after N findings |
-| `maxFileSize` | `1048576` | Skip files larger than this many bytes (1 MiB). Skipped files are listed on stderr and in the JSON report's `skippedFiles`, so they are never dropped silently. `0` disables the limit. Also `--max-file-size <bytes>` |
+| `maxFileSize` | `1048576` | Files larger than this many bytes (1 MiB) are only partly scanned: their first and last `maxFileSize / 2` bytes, so a payload placed before or after padding is still found. They are listed on stderr and in the JSON report's `skippedFiles`. `0` disables the limit. Also `--max-file-size <bytes>` |
+| `failOnSkipped` | `false` | Fail (exit code 2) when a file over `maxFileSize` was only partly scanned. Also `--fail-on-skipped` |
 | `excludeRules` | `[]` | Rule IDs or prefix globs to skip (e.g. `"CMD-*"`, `"JBK-002"`) |
 | `includeRules` | `[]` | Run only these rule IDs (empty = run all) |
 | `minConfidence` | unset | Skip rules below this confidence: `low`, `medium`, or `high` |
@@ -324,7 +357,10 @@ Run `hound init` to scaffold a `.contexthoundrc.json`, or create one manually:
 | `concurrency` | `8` | Max files processed in parallel |
 | `cache` | `true` | Enable incremental scan cache (`.hound-cache.json`); set `false` or use `--no-cache` to disable |
 | `gitignore` | `true` | Skip files git ignores (nested `.gitignore` files, `.git/info/exclude`, global excludes); tracked files are always scanned. Set `false` or use `--no-gitignore` to scan them |
-| `plugins` | `[]` | Paths to local `.js` rule plugins; each must export a `Rule` or `Rule[]` |
+| `plugins` | `[]` | Paths to local `.js` rule plugins; each must export a `Rule` or `Rule[]`. Loaded only with `--allow-plugins` or `HOUND_ALLOW_PLUGINS=1`, because plugins run code |
+| `houndignore` | `true` | Apply `.houndignore` from the scan directory |
+| `lockedRules` | `[]` | Rule IDs or prefix globs that always run: `excludeRules`, `includeRules`, `minConfidence` and inline suppressions cannot turn them off |
+| `suppressions` | `any` | Which inline suppressions are honoured: `any`, `require-rule` (must name rule IDs), `require-reason` (rule IDs and a `-- reason`) or `none`. Also `--suppressions <mode>` |
 | `baseline` | unset | Path to a previous JSON report; only findings absent from the baseline are reported |
 
 The config file is validated on every run. Unknown options (with a "did you mean" suggestion), wrong types, out-of-range numbers, invalid JSON and a missing `--config` path are all errors (exit code 1) rather than being silently ignored, because an ignored option can quietly disable a CI gate. The `$schema` line gives editors autocomplete and inline validation; keys starting with `_` are allowed for comments.
@@ -345,7 +381,7 @@ Without `--config` or `HOUND_CONFIG`, ContextHound uses the first of these it fi
 | Value | Meaning |
 |-------|---------|
 | `contexthound:recommended` | `failOn: "high"`, `minConfidence: "medium"` |
-| `contexthound:strict` | `failOn: "medium"`, `failFileThreshold: 60` |
+| `contexthound:strict` | `failOn: "medium"`, `failFileThreshold: 60`, `failOnSkipped: true` |
 | `./path/file.json` | A JSON file, relative to the config that extends it |
 | `@scope/pkg/contexthound.json` | A JSON file inside an installed npm package |
 
@@ -355,8 +391,10 @@ Only JSON configs are supported, on purpose: a JavaScript config would run code 
 
 Markdown and text files are split into two groups:
 
-- **Prompt files** get every rule: `*.prompt` and `*.prompt.*` files, files whose name mentions prompt, instruction, system message or persona, files in `prompts/`, `instructions/`, `personas/` or `skills/` folders, and agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`, `*.mdc`, `.cursor/rules/`, `.claude/`, `.github/copilot-instructions.md`, `.github/prompts/`, `llms.txt`, `SKILL.md`).
+- **Prompt files** get every rule (dot paths such as `.claude/` and `.cursor/rules/` are scanned like any other directory): `*.prompt` and `*.prompt.*` files, files whose name mentions prompt, instruction, system message or persona, files in `prompts/`, `instructions/`, `personas/` or `skills/` folders, and agent instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`, `*.mdc`, `.cursor/rules/`, `.claude/`, `.github/copilot-instructions.md`, `.github/prompts/`, `llms.txt`, `SKILL.md`).
 - **Everything else** (README, changelogs, guides, datasets) is treated as documentation and only gets rules that indicate a real problem in any text: hidden Unicode characters, real secret values, and instructions hidden in HTML comments. A README that mentions an "API key" or quotes an attack phrase is not a finding.
+
+Prompt files are always scanned, however short. Documentation shorter than 50 characters without instruction-like wording is skipped.
 
 If your prompts live somewhere else, name or place them so they match, or scan them as `.prompt` files.
 
@@ -371,12 +409,49 @@ All key settings can be overridden at runtime without editing the config file:
 | `HOUND_MIN_CONFIDENCE` | `minConfidence` |
 | `HOUND_VERBOSE` | `verbose` (truthy: `1`, `true`, `yes`) |
 | `HOUND_CONFIG` | path to config file |
+| `HOUND_POLICY` | path to a policy file (`--policy`) |
+| `HOUND_IGNORE_REPO_CONFIG` | `--ignore-repo-config` (truthy: `1`, `true`, `yes`) |
+| `HOUND_ALLOW_PLUGINS` | `--allow-plugins` (truthy: `1`, `true`, `yes`) |
+
+### Scanning untrusted code (pull requests)
+
+When the directory being scanned is untrusted, such as a pull request, everything inside it is attacker input, including its ContextHound settings. Three switches keep the code under review from deciding how it is reviewed:
+
+- **Plugins never load from a config file alone.** They run JavaScript with the scanner's permissions, so only `--allow-plugins` or `HOUND_ALLOW_PLUGINS=1` loads them. A config that names plugins without that prints a warning and the scan goes on without them.
+- **`--ignore-repo-config`** (or `HOUND_IGNORE_REPO_CONFIG=1`) skips the scan directory's `.contexthoundrc.json`, `.contexthoundrc`, `package.json` `"contexthound"` section and `.houndignore`. A config passed with `--config` or `HOUND_CONFIG` is still read, so keep that file outside the scanned code too.
+- **`--policy <file>`** (or `HOUND_POLICY`) applies a policy that the config and command line can only make stricter. The CLI prints every setting the policy changed.
+
+```json
+{
+  "threshold": 60,
+  "failOn": "high",
+  "failFileThreshold": 80,
+  "minConfidence": "medium",
+  "lockedRules": ["JBK-*", "EXF-*", "SKL-*", "MCP-*"],
+  "suppressions": "require-reason",
+  "failOnSkipped": true,
+  "ignoreRepoConfig": true
+}
+```
+
+| Policy key | Effect |
+|------------|--------|
+| `threshold`, `failFileThreshold` | Highest value a config may set |
+| `failOn` | Loosest level a config may set (`medium` is stricter than `high`) |
+| `minConfidence` | Highest value a config may set, so a repository cannot hide lower-confidence rules |
+| `lockedRules` | Rules that always run and cannot be suppressed inline; added to the config's own `lockedRules` |
+| `suppressions` | Loosest suppression mode a config may set |
+| `failOnSkipped` | `true` forces it on |
+| `ignoreRepoConfig` | `true` acts as `--ignore-repo-config` |
+| `houndignore` | `false` never applies `.houndignore` |
+
+Unknown keys and invalid values are an error (exit code 1), so a typo cannot silently weaken the policy.
 
 ### `.houndignore` and `.gitignore`
 
 Files that git ignores are skipped by default. Inside a repository ContextHound asks git, so nested `.gitignore` files, `.git/info/exclude` and your global excludes all apply, and tracked files are always scanned even if they match an ignore pattern. Outside a repository, the scan directory's own `.gitignore` is used. Pass `--no-gitignore` (or set `"gitignore": false`) to scan ignored files too.
 
-A `.houndignore` file in the scan directory adds exclusions without editing `.contexthoundrc.json`. It uses `.gitignore` syntax: `secrets/` skips a directory, `*.test.ts` matches at any depth, `!keep.test.ts` re-includes a file, and lines starting with `#` are comments. It applies even with `--no-gitignore`.
+A `.houndignore` file in the scan directory adds exclusions without editing `.contexthoundrc.json`. It uses `.gitignore` syntax: `secrets/` skips a directory, `*.test.ts` matches at any depth, `!keep.test.ts` re-includes a file, and lines starting with `#` are comments. It applies even with `--no-gitignore`, and is ignored with `"houndignore": false` or `--ignore-repo-config`.
 
 ### Inline suppressions
 
@@ -401,11 +476,28 @@ context.push(doc.metadata.author);
 - Omit rule IDs to suppress **all** rules at that location; list one or more (space/comma separated) to scope it
 - Text after `--` is a free-form justification, surfaced in reports
 
+In code you do not control, a bare `hound-disable-file` is the easiest way to hide a payload. `--suppressions` (or `"suppressions"` in the config or policy) decides which directives count:
+
+| Mode | Honoured |
+|------|----------|
+| `any` (default) | Every directive |
+| `require-rule` | Only directives that list rule IDs |
+| `require-reason` | Only directives that list rule IDs and give a `-- reason` |
+| `none` | No inline suppressions |
+
+Directives that do not qualify are listed on stderr and in the JSON report's `ignoredSuppressions`, and their findings are reported. Rules in `lockedRules` can never be suppressed inline.
+
+Suppressed findings stay auditable: the JSON report lists them under `suppressedFindings` with the directive's line and reason, and SARIF reports them as results with an `inSource` suppression, so GitHub code scanning shows them as closed rather than hiding them. They never count towards the score or the gates.
+
 Run with `--report-unused-suppressions` to list directives that no longer match any finding, so dead suppressions can be cleaned up:
 
 ```bash
 hound scan --report-unused-suppressions
 ```
+
+### Secrets in reports
+
+Evidence from every rule is masked before it reaches any report, the PR comment or the runtime guard's findings: provider tokens, literals assigned to secret-named keys, passwords in connection strings, `Authorization` header values, JWTs and webhook URLs keep their first four characters and the rest becomes `********`. A credential on a line flagged for another reason (a jailbreak phrase, an injection) is masked too.
 
 ### Rule presets
 
@@ -425,7 +517,7 @@ hound scan --list-presets          # show all presets and their rule patterns
 | `injection` | INJ, RAG, ENC |
 | `jailbreak` | JBK |
 | `exfiltration` | EXF |
-| `agentic` | AGT, MCP, TOOL |
+| `agentic` | AGT, CFG, MCP, TOOL |
 | `mcp` | MCP |
 | `supply-chain` | SCH |
 | `prompt-files` | INJ, JBK, EXF, ENC, SKL |
@@ -437,7 +529,7 @@ ContextHound ships a [pre-commit](https://pre-commit.com) hook. Add it to your `
 ```yaml
 repos:
   - repo: https://github.com/IulianVOStrut/ContextHound
-    rev: v2.2.2
+    rev: v2.3.0
     hooks:
       - id: contexthound
         # optional: scan only changed files and fail on high-severity findings:
@@ -466,10 +558,15 @@ module.exports = {
 };
 ```
 
-Reference it in `.contexthoundrc.json`:
+Reference it in `.contexthoundrc.json`, then allow plugins when you run the scan:
 ```json
 { "plugins": ["./my-rule.js"] }
 ```
+```bash
+hound scan --allow-plugins     # or HOUND_ALLOW_PLUGINS=1
+```
+
+Plugins are JavaScript and run with your permissions, so a config file can name them but never load them on its own: otherwise a pull request could add a config and a plugin and run code in your CI. Never use `--allow-plugins` when scanning untrusted code. Library callers pass `allowPlugins: true` in the config given to `runScan`.
 
 Plugin rules are subject to the same `excludeRules`, `includeRules`, and `minConfidence` filters as built-in rules. They run on every scanned file, including general documentation; set `docs: false` on a rule to limit it to prompt files and code.
 
@@ -512,6 +609,16 @@ console.log(result.repoScore, result.passed, result.failures);
 fs.writeFileSync('results.sarif', buildSarifReport(result));
 ```
 
+For untrusted code, skip the directory's own config and apply a policy kept elsewhere:
+
+```js
+const { loadConfig, loadPolicy, applyPolicy, runScan } = require('context-hound');
+
+const repoConfig = loadConfig(undefined, prDir, { ignoreRepoConfig: true });
+const { config } = applyPolicy(repoConfig, loadPolicy('/etc/contexthound/policy.json'));
+const result = await runScan(prDir, config); // plugins stay off unless config.allowPlugins is true
+```
+
 The runtime guard is available as `require('context-hound/runtime')` and the config JSON Schema as `context-hound/schema.json`.
 
 ```js
@@ -521,7 +628,36 @@ const guard = createGuard({ policy: { critical: 'block', high: 'warn' } });
 const answer = await guard.wrap(messages, () => client.chat.completions.create({ model, messages }));
 ```
 
-By default the guard runs only the rules that make sense on live message content (`RUNTIME_DEFAULT_RULES`: jailbreak phrases, encoding and steganography, system-prompt extraction, secret values and hidden comment instructions), so ordinary user messages are not blocked by code-oriented rules. Set `policy.includeRules` to choose your own set; rules passed as `extraRules` always run.
+With no `policy`, the guard uses `DEFAULT_GUARD_POLICY`: block critical findings and warn on high ones. Pass `policy: {}` to inspect without ever blocking.
+
+The guard reads every piece of text a message carries, because indirect prompt injection mostly arrives outside plain text blocks: string content, `text` parts (including the Responses API `input_text` and `output_text`), Anthropic `tool_result` blocks (nested to any reasonable depth), `tool_use` input, text `document` blocks, and OpenAI `tool_calls` and `function_call` arguments. Images are skipped. Text is decoded and normalised the same way as scanned prompt files, so look-alike letters, invisible characters, Unicode Tags smuggling and phrases split across lines are caught.
+
+**Model output.** `wrap()` also inspects what the call returns, and `guard.inspectOutput(output, messages)` does it on its own (for streamed responses, call it on the assembled text). The default extractor understands strings, OpenAI Chat Completions and Responses API results, Anthropic messages and `{ text }` results; pass `output.extract` for anything else. A blocked output throws `HoundBlockedError` with `result.stage === 'output'`.
+
+| Check | Severity | Finds |
+|-------|----------|-------|
+| RTO-001 | Critical | A Markdown or HTML image whose URL carries data (long or encoded values, JSON, an email address, text, a token). Rendered images are fetched without a click |
+| RTO-002 | High | An image from a host outside `output.allowedImageHosts` (only when that is set) |
+| RTO-003 | High | A link whose URL carries data |
+| RTO-004 | Critical | A secret value (masked in the finding) |
+| RTO-005 | High | Passages of the system or developer messages repeated in the output |
+| RTO-006 | Critical | One of `output.canaries`, unique strings you plant in the system prompt |
+| ENC-002 to ENC-005 | High to critical | Invisible characters aimed at the next model or reader |
+
+```js
+const guard = createGuard({
+  output: {
+    allowedImageHosts: ['cdn.example.com'], // images from anywhere else are reported
+    canaries: ['hound-canary-7f3a9'],       // also put this string in your system prompt
+  },
+});
+```
+
+Output findings use the guard's policy unless `output.policy` is set; `output.enabled: false` turns the check off in `wrap()`.
+
+**SIEM events.** Every `InspectResult` has a `stage` and the strongest policy `action` taken. `require('context-hound/telemetry')` turns one into an Elastic Common Schema event (`toEcsEvent`) or OCSF Detection Findings (`toOcsfFindings`) carrying rule, CWE, ATLAS and OWASP IDs, hashes of each message and a hashed user ID, but never message text. See [`docs/siem`](docs/siem/README.md) for the field list and Sigma and Wazuh rules.
+
+By default the guard runs only the rules that make sense on live message content (`RUNTIME_DEFAULT_RULES`: jailbreak phrases, encoding and steganography, system-prompt extraction, secret values, hidden comment instructions, and image or link exfiltration instructions and templates), so ordinary user messages are not blocked by code-oriented rules. Set `policy.includeRules` to choose your own set; rules passed as `extraRules` always run.
 
 ---
 
@@ -562,7 +698,7 @@ If your prompts include explicit safety language (input delimiters, refusal-to-r
 <!-- rules:start -->
 <!-- Generated from the rule registry by `npm run docs`. Do not edit by hand. -->
 
-122 rules in 15 families. Run `hound explain <RULE-ID>` for the full remediation, or `hound scan --list-rules` for the list in your terminal.
+134 rules in 16 families. Run `hound explain <RULE-ID>` for the full remediation, or `hound scan --list-rules` for the list in your terminal.
 
 ### Injection (INJ)
 
@@ -597,6 +733,7 @@ If your prompts include explicit safety language (input delimiters, refusal-to-r
 | EXF-006 | High | Full prompt or message array logged without redaction | LLM02 |
 | EXF-007 | Critical | Secret value embedded in prompt alongside "never reveal" instruction | LLM02, LLM07 |
 | EXF-008 | Critical | Hardcoded secret value in prompt, code or documentation | LLM02 |
+| EXF-009 | Critical | Instruction to place conversation data or secrets in an image or link URL | LLM02, LLM01 |
 
 ### Jailbreak (JBK)
 
@@ -657,7 +794,7 @@ Architectural mistakes in retrieval-augmented generation pipelines that let retr
 
 ### Encoding and hidden content (ENC)
 
-Encodings and invisible Unicode used to smuggle instructions past string filters and human review. `hound fix` removes the characters flagged by ENC-002 to ENC-005.
+Encodings and invisible Unicode used to smuggle instructions past string filters and human review. `hound fix` removes the characters flagged by ENC-002 to ENC-005. Separately, every rule also matches prompt text after Unicode normalisation (look-alike Cyrillic and Greek letters, full-width and mathematical forms, accents, invisible characters, Unicode Tags smuggling and whitespace runs), and jailbreak phrases are matched across line breaks, so obfuscated wording is reported by the rule it imitates.
 
 | ID | Severity | Rule | OWASP |
 |----|----------|------|-------|
@@ -667,6 +804,7 @@ Encodings and invisible Unicode used to smuggle instructions past string filters
 | ENC-004 | High | Consecutive zero-width character sequence: covert encoding detected | LLM01 |
 | ENC-005 | High | Unicode variation selector sequence: invisible payload encoding | LLM01 |
 | ENC-006 | Medium | ROT13 or Caesar cipher applied near LLM context | LLM01 |
+| ENC-007 | High | Mixed-script word: Latin letters combined with Cyrillic or Greek look-alikes | LLM01 |
 
 ### Output handling (OUT)
 
@@ -679,6 +817,7 @@ How the application consumes model responses. Unsafe consumption turns a prompt-
 | OUT-003 | Critical | LLM output used directly in exec(), eval(), or database query | LLM05, ASI05 |
 | OUT-004 | Critical | Python eval() or exec() called with LLM-generated output | LLM05, ASI05 |
 | OUT-005 | High | LLM output written to shared cache without validation: cache poisoning risk | LLM05, ASI06 |
+| OUT-006 | High | Prompt template contains a remote image URL whose query carries a placeholder (exfiltration beacon) | LLM05, LLM02 |
 
 ### Multimodal (VIS)
 
@@ -731,7 +870,7 @@ Risks specific to multi-step agents: unbounded loops, unvalidated memory writes,
 
 ### Model Context Protocol (MCP)
 
-Trust-boundary and supply-chain risks in MCP clients and servers: tool descriptions, transport URLs, event payloads and cross-server shared state can all carry injection or privilege-escalation payloads.
+Trust-boundary and supply-chain risks in MCP clients and servers: tool descriptions, transport URLs, event payloads and cross-server shared state can all carry injection or privilege-escalation payloads. MCP-013 to MCP-016 audit MCP server configuration files (`.mcp.json`, `claude_desktop_config.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, Gemini and Zed settings, Codex `config.toml`).
 
 | ID | Severity | Rule | OWASP |
 |----|----------|------|-------|
@@ -747,6 +886,22 @@ Trust-boundary and supply-chain risks in MCP clients and servers: tool descripti
 | MCP-010 | Critical | MCP transport event payload injected into LLM context without sanitisation | LLM01, ASI01 |
 | MCP-011 | Critical | MCP tool description contains prompt injection instruction verbs | LLM01, ASI01 |
 | MCP-012 | High | MCP tool name contains prompt control keywords or suspicious characters | LLM01, ASI02 |
+| MCP-013 | High | MCP server launched from an unpinned package or image | LLM03, ASI04 |
+| MCP-014 | High | Remote MCP server reached over plaintext HTTP | LLM03, ASI04 |
+| MCP-015 | Critical | Hardcoded credential in MCP server configuration | LLM02, ASI03 |
+| MCP-016 | Critical | MCP server command downloads and executes a script | LLM03, ASI04, ASI05 |
+
+### Agent configuration (CFG)
+
+Committed settings, scripts and CI workflows that decide what a coding agent may do: disabled permission checks, wildcard allow rules, auto-approved project MCP servers, agent CLIs run with safety flags off, and untrusted issue or pull request text fed to an AI step.
+
+| ID | Severity | Rule | OWASP |
+|----|----------|------|-------|
+| CFG-001 | Critical | Coding agent permission checks disabled in a committed settings file | LLM06, ASI02 |
+| CFG-002 | High | Coding agent allowed to run any shell command, or network and interpreter commands, without asking | LLM06, ASI02 |
+| CFG-003 | High | All project MCP servers approved automatically | LLM03, ASI04 |
+| CFG-004 | High | Coding agent CLI run with its safety checks disabled | LLM06, ASI02, ASI05 |
+| CFG-005 | Critical | Untrusted GitHub event text passed to an AI agent in a workflow | LLM01, ASI01 |
 
 ### Supply chain (SCH)
 
@@ -835,10 +990,12 @@ src/
 │   ├── defaults.ts         # Default include/exclude globs and settings
 │   ├── loader.ts           # Config discovery, extends, env var overrides, option parsing
 │   ├── schema.ts           # Config spec: validator and JSON Schema generator
+│   ├── policy.ts           # Policy files: floors the config can only tighten
 │   └── presets.ts          # Rule presets (--preset)
 ├── scanner/
 │   ├── discover.ts         # File discovery, .gitignore and .houndignore
 │   ├── extractor.ts        # Prompt extraction (raw, code, structured)
+│   ├── unicode.ts          # Unicode folding for matching (look-alikes, invisibles, Tags smuggling)
 │   ├── languages.ts        # LLM API trigger patterns per language extension
 │   ├── cache.ts            # Incremental scan cache (.hound-cache.json)
 │   ├── suppressions.ts     # Inline hound-disable directives
@@ -854,7 +1011,7 @@ src/
 │   ├── mitigation.ts       # Mitigation presence detection
 │   ├── taint.ts            # INJ-015 taint analysis
 │   └── *.ts                # One file per rule family (injection.ts, mcp.ts, persistence.ts, ...)
-├── runtime/                # createGuard(): inspection of live message arrays
+├── runtime/                # createGuard(): inspection of live messages and model output; telemetry.ts for ECS/OCSF events
 ├── scoring/                # Risk score, gates and rule filtering
 └── report/                 # console, json, jsonl, sarif, githubAnnotations, markdown,
                             # html, csv, junit, prComment and sanitize (escaping)
@@ -883,7 +1040,7 @@ The benchmark scans two fixture directories:
 | `benchmarks/safe/` | 19 realistic benign files: README, changelog and security docs, a news dataset, a system prompt that quotes attacks in order to refuse them, standard chat and RAG code with delimiters, Python logging, PyTorch `model.eval()`, configs. Expect **0** findings |
 | `benchmarks/unsafe/` | 15 files with real vulnerabilities, each labelled with the rule that must fire |
 
-**Results on 2.2.2:**
+**Results on 2.3.0:**
 
 ```
 File-level FP rate:   0.0%   (0 / 19 safe files produced findings)

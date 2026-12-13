@@ -4,7 +4,16 @@
 
 | Version | Supported |
 |---------|-----------|
-| 1.x     | Yes       |
+| 2.x     | Yes       |
+| 1.x     | No        |
+
+## Verifying a Release
+
+- npm packages are published from the release workflow with provenance. Run `npm audit signatures` in a project that installs `context-hound` to verify it.
+- The package includes `npm-shrinkwrap.json`, so installs use the exact, integrity-checked dependency versions the release was tested with.
+- Each GitHub release has the package tarball, a CycloneDX SBOM (`context-hound.cdx.json`) and `SHA256SUMS`. Check a download with `sha256sum -c SHA256SUMS`.
+- The tarball has signed GitHub artifact attestations for its SLSA build provenance and its SBOM. Verify that it was built by this repository's release workflow with `gh attestation verify context-hound-<version>.tgz -R IulianVOStrut/ContextHound`.
+- The repository is assessed weekly by [OpenSSF Scorecard](https://scorecard.dev); results appear in code scanning and on the public Scorecard API.
 
 ## Reporting a Vulnerability
 
@@ -26,6 +35,7 @@ This tool runs entirely offline and makes no network requests at runtime. The ma
 
 - **False negatives**: a prompt with a real injection risk is not flagged. Please report these so the rules can be improved.
 - **Supply chain**: vulnerabilities in npm dependencies. Dependabot is enabled on this repo and PRs are raised automatically for dependency updates.
+- **Scan integrity**: anything that lets the code being scanned run code in the scanner, or pass a gate it should fail when scanned with `--ignore-repo-config` and a policy. See "Scanning untrusted code" in the README.
 
 ## Out of Scope
 

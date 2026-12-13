@@ -13,8 +13,11 @@ export { analyzePrompt, buildScanResult, scoreFile, scoreRepo, combineRisk, scor
 
 // Configuration
 export { loadConfig, ConfigError } from './config/loader.js';
+export type { LoadConfigOptions } from './config/loader.js';
+export { loadPolicy, applyPolicy, validatePolicyObject, POLICY_FIELDS } from './config/policy.js';
+export type { Policy } from './config/policy.js';
 export { DEFAULT_CONFIG, DEFAULT_INCLUDE_GLOBS, DEFAULT_EXCLUDE_GLOBS, DEFAULT_MAX_FILE_SIZE } from './config/defaults.js';
-export { validateConfigObject, buildJsonSchema, OUTPUT_FORMATS } from './config/schema.js';
+export { validateConfigObject, buildJsonSchema, OUTPUT_FORMATS, SUPPRESSION_MODES } from './config/schema.js';
 export { PRESETS, resolvePresets } from './config/presets.js';
 
 // Rules
@@ -35,5 +38,5 @@ export type { PrCommentOptions } from './report/prComment.js';
 
 export type {
   AuditConfig, Finding, FileResult, ScanResult, ScanFailure, SkippedFile, UnusedSuppression,
-  Severity, Confidence, OutputFormat, FailOn,
+  IgnoredSuppression, SuppressedFinding, Severity, Confidence, OutputFormat, FailOn, SuppressionMode,
 } from './types.js';
