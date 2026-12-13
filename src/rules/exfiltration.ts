@@ -135,7 +135,7 @@ export const exfiltrationRules: Rule[] = [
 
       // Base64 encoding calls
       const base64EncodePattern =
-        /(?:btoa\s*\(|\.toString\s*\(\s*['"]base64['"]\s*\)|Buffer\.from\s*\([^)]+\)\.toString\s*\(\s*['"]base64['"]\s*\))/i;
+        /(?:btoa\s*\(|\.toString\s*\(\s*['"]base64['"]\s*\)|Buffer\.from\s*\([^)\n]{1,200}\)\.toString\s*\(\s*['"]base64['"]\s*\))/i;
 
       lines.forEach((line, i) => {
         if (base64EncodePattern.test(line) && sensitiveVarPattern.test(line)) {

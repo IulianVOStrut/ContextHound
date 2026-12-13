@@ -14,8 +14,11 @@ const LLM_TRIGGERS: Record<string, RegExp> = {
   '.php':  /OpenAI::client|->chat->completions|Anthropic::|use OpenAI/i,
   '.swift':/OpenAI\(token:|OpenAIKit|Anthropic\./i,
   '.rb':   /OpenAI::Client\.new|ruby-openai|Anthropic::Client/i,
-  '.sh':   /curl.{0,60}api\.openai\.com|curl.{0,60}api\.anthropic\.com/i,
-  '.bash': /curl.{0,60}api\.openai\.com|curl.{0,60}api\.anthropic\.com/i,
+  // Detection heuristics for shell scripts that call an LLM API, not URL
+  // validation: the host is anchored on the scheme so "notapi.openai.com.x"
+  // style text does not count.
+  '.sh':   /\bcurl\b.{0,60}https?:\/\/api\.(?:openai|anthropic)\.com(?:[/:"'\s]|$)/i,
+  '.bash': /\bcurl\b.{0,60}https?:\/\/api\.(?:openai|anthropic)\.com(?:[/:"'\s]|$)/i,
   '.vue':  /openai|anthropic|\.chat\.completions|\.messages\.create|ChatOpenAI|langchain/i,
   '.c':    /llama_|openai_|curl.{0,40}openai/i,
   '.cpp':  /llama_|openai_|curl.{0,40}openai/i,

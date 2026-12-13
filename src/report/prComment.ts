@@ -1,5 +1,5 @@
 import type { Finding, ScanResult, Severity } from '../types.js';
-import { markdownCode } from './sanitize.js';
+import { escapeTablePipes, markdownCode } from './sanitize.js';
 
 /** Hidden marker that identifies the ContextHound comment on a pull request. */
 export const PR_COMMENT_MARKER = '<!-- contexthound-pr-comment -->';
@@ -21,12 +21,19 @@ const SEVERITY_RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 
 
 /** A code span that is also safe inside a GFM table cell. Code spans stop @mentions and HTML. */
 function cellCode(value: string): string {
-  return markdownCode(value).replace(/\|/g, '\\|');
+  return escapeTablePipes(markdownCode(value));
+}
+
+/** `value` without trailing slashes. A loop, not /\/+$/, which is quadratic on "////x". */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === '/') end--;
+  return value.slice(0, end);
 }
 
 function fileUrl(base: string, file: string, line: number): string {
   const encoded = file.split('/').map(encodeURIComponent).join('/');
-  return `${base.replace(/\/+$/, '')}/${encoded}#L${line}`;
+  return `${trimTrailingSlashes(base)}/${encoded}#L${line}`;
 }
 
 function location(f: Finding, base?: string): string {

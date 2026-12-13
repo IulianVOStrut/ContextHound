@@ -33,12 +33,19 @@ export interface SuppressionDirective {
 const DIRECTIVE_RE = /hound-(disable-next-line|disable-line|disable-file|disable|enable)\b([^\n]*)/i;
 const RULE_ID_RE = /[A-Za-z][A-Za-z0-9]*-\d+/g;
 
-function parseTail(tail: string): { ruleIds: string[] | null; reason?: string } {
+// A comment terminator left over from the host comment: --> and --!> (both end
+// an HTML comment), */, #} and %>.
+const COMMENT_END_RE = /(?:--!?>|\*\/|#\}|%>)\s*$/;
+
+function parseTail(rawTail: string): { ruleIds: string[] | null; reason?: string } {
+  // Strip the comment terminator first: the "--" of "-->" is not the reason
+  // separator, or "<!-- hound-disable-next-line X -->" would get the reason
+  // ">" and pass the require-reason suppression mode.
+  const tail = rawTail.replace(COMMENT_END_RE, '');
   // A `--` separates the optional human-readable reason from the rule list.
   const sepIdx = tail.indexOf('--');
-  const idsPart = (sepIdx === -1 ? tail : tail.slice(0, sepIdx)).replace(/(?:-->|\*\/|#\}|%>)\s*$/, '');
-  // Drop a trailing comment terminator (-->, */, #}, %>) left over from the host comment.
-  const reasonRaw = sepIdx === -1 ? '' : tail.slice(sepIdx + 2).replace(/\s*(?:-->|\*\/|#\}|%>)\s*$/, '').trim();
+  const idsPart = sepIdx === -1 ? tail : tail.slice(0, sepIdx);
+  const reasonRaw = sepIdx === -1 ? '' : tail.slice(sepIdx + 2).trim();
   const ids = idsPart.match(RULE_ID_RE)?.map(s => s.toUpperCase()) ?? [];
   return {
     ruleIds: ids.length > 0 ? ids : null,

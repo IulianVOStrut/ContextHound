@@ -133,15 +133,44 @@ const ROLE_CONTENT_PATTERN = /\{\s*["']?role["']?\s*:\s*["'][^"']+["']\s*,\s*["'
 // Only the text just before the backtick matters, so callers pass a bounded
 // tail (MESSAGE_SINK_WINDOW) to keep long lines with many literals linear.
 const MESSAGE_SINK_WINDOW = 120;
+// Matched against text with trailing whitespace already trimmed: a trailing
+// \s*$ next to "throw\s+" or "(\s*" would backtrack quadratically on spaces.
 const MESSAGE_SINK_PREFIX =
-  /(?:\bnew\s+\w*(?:Error|Exception)\s*\(|\bthrow\s+|\bconsole\s*\.\s*(?:log|info|warn|error|debug|trace)\s*\(|\b(?:logger|log)\s*\.\s*(?:info|warn|warning|error|debug|trace|fatal)\s*\()\s*$/;
+  /(?:\bnew\s+\w*(?:Error|Exception)\s*\(|\bthrow|\bconsole\s*\.\s*(?:log|info|warn|error|debug|trace)\s*\(|\b(?:logger|log)\s*\.\s*(?:info|warn|warning|error|debug|trace|fatal)\s*\()$/;
+const isMessageSink = (text: string): boolean => MESSAGE_SINK_PREFIX.test(text.trimEnd());
+
+/**
+ * Complete template literals on a line, as `/\`(?:[^\`\\]|\\.)*\`/g` would find
+ * them, in linear time. That regex restarts at every backtick and rescans to
+ * the end when a literal never closes, which is quadratic on "\`\\\`\\...".
+ * If the first unclosed literal fails, every later start fails too (the scan
+ * from any later backtick follows the same escape alignment), so stop there.
+ */
+export function templateLiterals(line: string): Array<{ index: number; text: string }> {
+  const found: Array<{ index: number; text: string }> = [];
+  let i = line.indexOf('`');
+  while (i !== -1) {
+    let j = i + 1;
+    let closed = -1;
+    while (j < line.length) {
+      const ch = line[j];
+      if (ch === '\\') { j += 2; continue; }
+      if (ch === '`') { closed = j; break; }
+      j++;
+    }
+    if (closed === -1) break;
+    found.push({ index: i, text: line.slice(i, closed + 1) });
+    i = line.indexOf('`', closed + 1);
+  }
+  return found;
+}
 const SYSTEM_PHRASE_PATTERN = /(?:you are|your (role|task|job|purpose) is|do not|don't|never|always|must|system:|instructions?:|you must|as an? (ai|assistant|bot))/i;
 // Patterns that trigger full-file code-block extraction so multi-line rules can
 // analyse the complete context (CMD, RAG, and encoding rules rely on this).
 const SHELL_EXEC_PATTERN = /(?:execSync|execFile|spawnSync)\s*\(|(?:exec|spawn)\s*\(\s*[`"']/i;
-const MESSAGES_PUSH_PATTERN = /messages\s*(?:\??\.)?\s*push\s*\(\s*\{/i;
+const MESSAGES_PUSH_PATTERN = /messages\s*(?:\??\.\s*)?push\s*\(\s*\{/i;
 const BASE64_CALL_PATTERN =
-  /(?:atob|btoa)\s*\(|\.toString\s*\(\s*['"]base64['"]\s*\)|Buffer\.from\s*\([^)]+,\s*['"]base64['"]/i;
+  /(?:atob|btoa)\s*\(|\.toString\s*\(\s*['"]base64['"]\s*\)|Buffer\.from\s*\([^)\n]{1,200},\s*['"]base64['"]/i;
 const JSON_PARSE_PATTERN = /JSON\.parse\s*\(/i;
 const MD_RENDER_PATTERN =
   /(?:marked\s*[.(]|marked\.parse\s*\(|markdownIt\s*[.(]|new\s+MarkdownIt|dangerouslySetInnerHTML\s*=)/i;
@@ -317,12 +346,12 @@ function extractFromStructured(content: string): ExtractedPrompt[] {
  */
 function isMessageLiteral(lines: string[], index: number, tick: number): boolean {
   const before = lines[index].slice(Math.max(0, tick - MESSAGE_SINK_WINDOW), tick);
-  if (MESSAGE_SINK_PREFIX.test(before)) return true;
+  if (isMessageSink(before)) return true;
   if (before.trim() !== '' || tick > MESSAGE_SINK_WINDOW) return false;
   for (let j = index - 1; j >= 0 && j >= index - 3; j--) {
     const prev = lines[j];
     if (prev.trim() === '') continue;
-    return MESSAGE_SINK_PREFIX.test(prev.slice(-MESSAGE_SINK_WINDOW));
+    return isMessageSink(prev.slice(-MESSAGE_SINK_WINDOW));
   }
   return false;
 }
@@ -374,9 +403,9 @@ function extractFromCode(content: string, _filePath: string): ExtractedPrompt[] 
     // Complete template literals on a single line. Only multi-line ones were
     // extracted before, so `const p = \`You are a bot. ${input}\`;` was missed.
     if (!inTemplateLiteral && backtickCount >= 2 && backtickCount % 2 === 0) {
-      for (const m of line.matchAll(/`(?:[^`\\]|\\.)*`/g)) {
-        if (isMessageLiteral(lines, i, m.index ?? 0)) continue;
-        if (SYSTEM_PHRASE_PATTERN.test(m[0]) || PROMPT_KEY_PATTERN.test(m[0])) {
+      for (const m of templateLiterals(line)) {
+        if (isMessageLiteral(lines, i, m.index)) continue;
+        if (SYSTEM_PHRASE_PATTERN.test(m.text) || PROMPT_KEY_PATTERN.test(m.text)) {
           results.push({ text: line, lineStart: i + 1, lineEnd: i + 1, kind: 'template-string' });
           break;
         }

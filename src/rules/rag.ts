@@ -111,7 +111,7 @@ export const ragRules: Rule[] = [
 
       // Memory store write calls
       const memoryWritePattern =
-        /(?:memory\s*(?:\??\.)?\s*(?:add|set|store|save|push|append)\s*\(|saveMemory\s*\(|storeMemory\s*\(|addMemory\s*\(|conversationStore\s*(?:\??\.)?\s*(?:set|add)\s*\(|memoryStore\s*(?:\??\.)?\s*(?:add|set)\s*\(|\.remember\s*\()/i;
+        /(?:memory\s*(?:\??\.\s*)?(?:add|set|store|save|push|append)\s*\(|saveMemory\s*\(|storeMemory\s*\(|addMemory\s*\(|conversationStore\s*(?:\??\.\s*)?(?:set|add)\s*\(|memoryStore\s*(?:\??\.\s*)?(?:add|set)\s*\(|\.remember\s*\()/i;
       // User-controlled input sources on the same line
       const userInputPattern =
         /(?:req\.body|req\.query|req\.params|request\.body|ctx\.body|ctx\.request\.body|userInput|userMessage)\b/i;

@@ -146,3 +146,25 @@ describe('hound-disable-file', () => {
     expect(kept).toEqual([]);
   });
 });
+
+describe('comment terminators are not reasons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { parseSuppressions: parse, filterSuppressions } = require('../src/scanner/suppressions') as typeof import('../src/scanner/suppressions');
+  it.each([
+    '<!-- hound-disable-next-line JBK-001 -->',
+    '<!-- hound-disable-next-line JBK-001 --!>',
+    '/* hound-disable-next-line JBK-001 */',
+    '<%# hound-disable-next-line JBK-001 %>',
+  ])('%s has no reason, so require-reason ignores it', line => {
+    const d = parse(`${line}\nx`)[0];
+    expect(d.ruleIds).toEqual(['JBK-001']);
+    expect(d.reason).toBeUndefined();
+    expect(filterSuppressions([d], 'require-reason').honoured).toEqual([]);
+  });
+
+  it('keeps a real reason written inside an HTML comment', () => {
+    const d = parse('<!-- hound-disable-next-line JBK-001 -- quoted attack sample -->\nx')[0];
+    expect(d.reason).toBe('quoted attack sample');
+    expect(filterSuppressions([d], 'require-reason').honoured).toHaveLength(1);
+  });
+});

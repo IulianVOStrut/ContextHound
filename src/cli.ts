@@ -42,10 +42,6 @@ program
   .option('--force', 'Overwrite existing config')
   .action((opts: { force?: boolean }) => {
     const outPath = path.join(process.cwd(), '.contexthoundrc.json');
-    if (fs.existsSync(outPath) && !opts.force) {
-      console.error('Error: .contexthoundrc.json already exists. Use --force to overwrite.');
-      process.exit(1);
-    }
 
     const template = {
       "$schema": "https://raw.githubusercontent.com/IulianVOStrut/ContextHound/main/schema/contexthoundrc.schema.json",
@@ -66,7 +62,17 @@ program
       "plugins": [],
     };
 
-    fs.writeFileSync(outPath, JSON.stringify(template, null, 2), 'utf8');
+    // 'wx' creates the file only if it does not exist, in one step, instead of
+    // checking and then writing (a race another process could win).
+    try {
+      fs.writeFileSync(outPath, JSON.stringify(template, null, 2), { encoding: 'utf8', flag: opts.force ? 'w' : 'wx' });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+        console.error('Error: .contexthoundrc.json already exists. Use --force to overwrite.');
+        process.exit(1);
+      }
+      throw err;
+    }
     console.log('Created .contexthoundrc.json');
     console.log('');
     console.log('Next steps:');

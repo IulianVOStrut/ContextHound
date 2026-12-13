@@ -5,6 +5,8 @@ import type { ExtractedPrompt } from '../src/scanner/extractor';
 import { createGuard } from '../src/runtime/index';
 import { outputUrls } from '../src/runtime/output';
 import { maskSecrets } from '../src/rules/secrets';
+import { buildPrComment } from '../src/report/prComment';
+import type { ScanResult } from '../src/types';
 
 // Regression guard against super-linear regexes. Scanned files are untrusted
 // (a pull request can add any content), so a rule that backtracks
@@ -124,4 +126,41 @@ describe('runtime guard runs in linear time on pathological input', () => {
       expect(slow).toEqual([]);
     });
   }
+});
+
+// Prompt extraction runs on every scanned file before any rule. The rule suite
+// above never reached it, which is how quadratic patterns in the extractor
+// slipped through. Each case is a prefix plus a long run of filler, on a code
+// file that mentions an LLM SDK so the code paths run.
+describe('prompt extraction runs in linear time on pathological input', () => {
+  // 300k characters: linear code takes milliseconds, the quadratic patterns
+  // this guards against took several seconds (and minutes for some).
+  const N = 300_000;
+  const cases: Array<[string, string, string]> = [
+    ['messages + spaces', 'messages', ' '.repeat(N) + 'x'],
+    ['messages?. + tabs', 'messages?.', '\t'.repeat(N) + 'x'],
+    ['unclosed template literals', 'const p = ', '`\\'.repeat(N / 2)],
+    ['escaped backticks', 'const p = `', '\\`'.repeat(N / 2)],
+    ['Buffer.from( repeated', '', 'Buffer.from('.repeat(N / 12)],
+    ['throw + spaces before literals', '', ('throw ' + ' '.repeat(100) + '`you must`; ').repeat(N / 120)],
+    ['memory.add( spacing', 'memory', ' '.repeat(N) + '.'],
+  ];
+  for (const [name, prefix, filler] of cases) {
+    for (const file of ['agent.ts', 'agent.py']) {
+      it(`${name} (${file})`, () => {
+        const text = `import OpenAI from "openai";\n${prefix}${filler}`;
+        const t0 = Date.now();
+        extractPrompts(file, text);
+        expect(Date.now() - t0).toBeLessThan(BUDGET_MS);
+      });
+    }
+  }
+
+  it('PR comment trims a blob URL with many trailing slashes in linear time', () => {
+    const f = { id: 'JBK-001', title: 't', severity: 'high' as const, confidence: 'high' as const, evidence: 'e', file: 'a.ts', lineStart: 1, lineEnd: 1, remediation: 'r', riskPoints: 30 };
+    const result = { repoScore: 30, scoreLabel: 'medium', files: [{ file: 'a.ts', findings: [f], fileScore: 30 }], allFindings: [f], threshold: 60, passed: true } as ScanResult;
+    const t0 = Date.now();
+    buildPrComment(result, { blobBaseUrl: `https://x${'/'.repeat(200_000)}a` });
+    expect(Date.now() - t0).toBeLessThan(BUDGET_MS);
+  });
 });

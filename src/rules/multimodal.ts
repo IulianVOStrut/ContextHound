@@ -102,7 +102,7 @@ export const multimodalRules: Rule[] = [
 
       // Transcription result placed directly into message content without sanitization
       const directInjectionPattern =
-        /(?:content\s*:\s*(?:transcription|transcript|transcribed|stt|asr|whisper|speechResult)\w*|messages?\s*(?:\??\.)?\s*push\s*\([^)]*(?:transcription|transcript)\w*)/i;
+        /(?:content\s*:\s*(?:transcription|transcript|transcribed|stt|asr|whisper|speechResult)\w*|messages?\s*(?:\??\.\s*)?push\s*\([^)]*(?:transcription|transcript)\w*)/i;
 
       lines.forEach((line, i) => {
         if (!directInjectionPattern.test(line)) return;

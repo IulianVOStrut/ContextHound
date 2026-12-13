@@ -370,7 +370,7 @@ describe('HTML formatter', () => {
       const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
       expect(csp).not.toBeNull();
       expect(csp![1]).toContain("default-src 'none'");
-      const script = html.match(/<script>([\s\S]*?)<\/script>/)![1];
+      const script = html.match(/<script>([\s\S]*?)<\/script>/i)![1];
       const hash = crypto.createHash('sha256').update(script, 'utf8').digest('base64');
       expect(csp![1]).toContain(`script-src 'sha256-${hash}'`);
       expect(csp![1]).not.toContain('unsafe-inline\'; script');
@@ -681,5 +681,49 @@ describe('sanitize helpers', () => {
     expect(markdownCode('plain')).toBe('`plain`');
     expect(markdownCode('a ``b`` c')).toBe('```a ``b`` c```');
     expect(markdownCode('`edge`')).toBe('`` `edge` ``');
+  });
+});
+
+// ── Table-cell escaping (CodeQL js/incomplete-sanitization) ────────────────────
+
+describe('GFM table pipe escaping', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const sanitize = require('../src/report/sanitize') as Record<string, (v: string) => string>;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { buildPrComment } = require('../src/report/prComment') as typeof import('../src/report/prComment');
+
+  /** Cells of a GFM table row, splitting only on pipes not escaped by an odd run of backslashes. */
+  function cells(row: string): string[] {
+    const out: string[] = [];
+    let cur = '';
+    let bs = 0;
+    for (const ch of row) {
+      if (ch === '|' && bs % 2 === 0) { out.push(cur); cur = ''; bs = 0; continue; }
+      cur += ch;
+      bs = ch === '\\' ? bs + 1 : 0;
+    }
+    out.push(cur);
+    return out.slice(1, -1);
+  }
+
+  it('never leaves a pipe that a table parser would treat as a delimiter', () => {
+    const tricky = ['a|b', 'a\\|b', 'a\\\\|b', '\\\\\\|', '|', '\\', 'end\\', 'x\\|[link](https://evil.example)\\|y'];
+    for (const v of tricky) {
+      for (const esc of [sanitize.escapeTablePipes, sanitize.escapeMarkdownCell]) {
+        expect(cells(`| ${esc(v)} |`)).toHaveLength(1);
+      }
+    }
+  });
+
+  it('keeps a malicious file path inside its cell in the PR comment (no link or @mention injection)', () => {
+    const file = 'x\\|[pwned](https://evil.example) @admin\\|y.ts';
+    const f = { id: 'JBK-001', title: 'Known jailbreak phrase', severity: 'critical' as const, confidence: 'high' as const, evidence: 'e', file, lineStart: 1, lineEnd: 1, remediation: 'r', riskPoints: 50 };
+    const r = { repoScore: 50, scoreLabel: 'medium' as const, files: [{ file, findings: [f], fileScore: 50 }], allFindings: [f], threshold: 60, passed: true };
+    for (const blobBaseUrl of [undefined, 'https://github.com/o/r/blob/abc']) {
+      const row = buildPrComment(r, { blobBaseUrl }).split('\n').find(l => l.startsWith('| critical'))!;
+      const c = cells(row);
+      expect(c).toHaveLength(4);
+      expect(c[3].trim()).toBe('`Known jailbreak phrase`');
+    }
   });
 });

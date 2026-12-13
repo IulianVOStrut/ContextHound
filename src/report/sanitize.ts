@@ -63,14 +63,33 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
+/**
+ * Escape every pipe for a GFM table cell so it cannot end the cell. A pipe
+ * becomes \|, and backslashes right before it are doubled: otherwise an
+ * attacker's "\|" would become "\\|", which GFM reads as an escaped backslash
+ * followed by a real cell delimiter, letting the rest of the value escape into
+ * the next cell as live Markdown (links, @mentions). A loop, not /(\\*)\|/,
+ * which backtracks quadratically on long runs of backslashes.
+ */
+export function escapeTablePipes(value: string): string {
+  let out = '';
+  let backslashes = 0;
+  for (const ch of value) {
+    if (ch === '\\') { backslashes++; continue; }
+    if (ch === '|') out += '\\'.repeat(backslashes * 2) + '\\|';
+    else out += '\\'.repeat(backslashes) + ch;
+    backslashes = 0;
+  }
+  return out + '\\'.repeat(backslashes);
+}
+
 /** Escape a value for a Markdown table cell: inline HTML, pipes and line breaks. */
 export function escapeMarkdownCell(value: string): string {
-  return value
+  return escapeTablePipes(value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/\|/g, '\\|')
-    .replace(/[\r\n]+/g, ' ');
+    .replace(/[\r\n]+/g, ' '));
 }
 
 // Characters that are not allowed anywhere in an XML 1.0 document.

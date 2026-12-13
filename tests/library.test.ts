@@ -99,9 +99,17 @@ describe('scan cache hygiene', () => {
     const config = { ...DEFAULT_CONFIG, include: ['*.prompt'], exclude: [] };
     const first = await runScan(dir, config);
     expect(first.allFindings).toHaveLength(0);
-    const { mtime, atime } = fs.statSync(file);
-    fs.writeFileSync(file, RISKY);
-    fs.utimesSync(file, atime, mtime);
+    // Read the timestamps, rewrite and restore them through one open file
+    // descriptor, so nothing can swap the file in between.
+    const fd = fs.openSync(file, 'r+');
+    try {
+      const { mtime, atime } = fs.fstatSync(fd);
+      fs.ftruncateSync(fd, 0);
+      fs.writeSync(fd, RISKY, 0, 'utf8');
+      fs.futimesSync(fd, atime, mtime);
+    } finally {
+      fs.closeSync(fd);
+    }
     const second = await runScan(dir, config);
     expect(second.allFindings.length).toBeGreaterThan(0);
   });
