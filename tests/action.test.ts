@@ -149,15 +149,29 @@ describe('workflows', () => {
     }
   });
 
-  it('release: the publishing job never runs dependency install scripts and pins npm exactly', () => {
+  it('release: the publishing job installs and builds nothing, and publishes the tested tarball', () => {
     const release = read('release.yml');
+    const verify = release.slice(release.indexOf('\n  verify:'), release.indexOf('\n  publish:'));
     const publish = release.slice(release.indexOf('\n  publish:'));
-    expect(publish).toMatch(/npm ci --ignore-scripts/);
-    expect(publish).not.toMatch(/npm ci\s*$/m);
+    // The verify job tests, packs and hands the files over.
+    expect(verify).toMatch(/persist-credentials: false/);
+    expect(verify).toMatch(/npm pack --ignore-scripts/);
+    expect(verify).toMatch(/npm sbom/);
+    expect(verify).toMatch(/uses: actions\/upload-artifact@[0-9a-f]{40} # v\d/);
+    expect(verify).toMatch(/tarball-sha256: \$\{\{ steps\.pack\.outputs\.sha256 \}\}/);
+    // The publish job runs no dependency or repository code: no install, no
+    // build, no pack (npm pack runs the prepare script even with --ignore-scripts).
+    for (const forbidden of [/npm ci\b/, /npm install(?! --global --ignore-scripts npm@)/, /npm run /, /npm pack/, /npx /]) {
+      expect(publish).not.toMatch(forbidden);
+    }
+    expect(publish).toMatch(/uses: actions\/download-artifact@[0-9a-f]{40} # v\d/);
+    expect(publish).toMatch(/digest-mismatch: error/);
+    expect(publish).toMatch(/sha256sum -c/);
     expect(publish).toMatch(/npm install --global --ignore-scripts npm@\d+\.\d+\.\d+\b/);
-    expect(publish).toMatch(/npm publish "\$TARBALL" --provenance/);
-    expect(publish).toMatch(/npm sbom/);
-    expect(release.slice(0, release.indexOf('\n  publish:'))).toMatch(/persist-credentials: false/);
+    expect(publish).toMatch(/npm publish "release\/\$TARBALL" --provenance/);
+    // Check the digest before attesting or publishing.
+    expect(publish.indexOf('sha256sum -c')).toBeLessThan(publish.indexOf('actions/attest@'));
+    expect(publish.indexOf('sha256sum -c')).toBeLessThan(publish.indexOf('npm publish'));
   });
 
   it('release: attests the published tarball (build provenance and SBOM) with the permissions attest needs', () => {
@@ -165,7 +179,7 @@ describe('workflows', () => {
     const publish = release.slice(release.indexOf('\n  publish:'));
     const attest = publish.match(/uses: actions\/attest@[0-9a-f]{40} # v\d/g) ?? [];
     expect(attest).toHaveLength(2);
-    expect(publish).toMatch(/subject-path: \$\{\{ steps\.pack\.outputs\.tarball \}\}/);
+    expect(publish).toMatch(/subject-path: release\/\$\{\{ needs\.verify\.outputs\.tarball \}\}/);
     expect(publish).toMatch(/sbom-path: release\/context-hound\.cdx\.json/);
     for (const perm of ['id-token: write', 'attestations: write', 'artifact-metadata: write']) expect(publish).toContain(perm);
     // Attest before publishing, so a failed attestation stops the release.

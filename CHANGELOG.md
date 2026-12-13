@@ -175,11 +175,18 @@ the default `include`). The `agentic` preset includes `CFG-*`.
 - **npm-shrinkwrap.json ships in the package** (it replaces
   package-lock.json), so installs, including the Action's, use the exact,
   integrity-checked dependency tree the release was tested with.
-- **Release workflow**: the publishing job no longer runs dependency install
-  scripts (`npm ci --ignore-scripts`, explicit build, tarball publish with
-  `--ignore-scripts`), npm is pinned to an exact version, the verify job drops
-  its git credentials, and the GitHub release carries the tarball, a CycloneDX
-  SBOM and SHA-256 checksums. The tarball gets signed GitHub artifact
+- **Release workflow: build once, publish that file.** The verify job tests,
+  packs and writes the SBOM and checksums, and hands them to the publish job as
+  a workflow artifact (`actions/upload-artifact` v7.0.2 and
+  `actions/download-artifact` v8.0.2, pinned by commit). The publish job, which
+  holds the publishing credentials, installs no dependencies and runs no build
+  or pack: it checks the artifact's digest against the server's and the
+  tarball's SHA-256 against the one the verify job reported, then publishes
+  that tarball. Before this, the publish job rebuilt the package, and `npm
+  pack` runs the `prepare` build even with `--ignore-scripts`, so dependency
+  code ran alongside the publishing credentials. npm is pinned to an exact
+  version, the verify job drops its git credentials, and the GitHub release
+  carries the tarball, a CycloneDX SBOM and SHA-256 checksums. The tarball gets signed GitHub artifact
   attestations for its SLSA build provenance and its SBOM (`actions/attest`
   v4.2.2, pinned by commit), verifiable with `gh attestation verify`.
 - **CodeQL workflow** for the TypeScript source and the GitHub Actions

@@ -4,9 +4,13 @@ name: Release
 # Third-party actions are pinned by commit SHA because this job can publish.
 #
 # Supply-chain hardening:
-#   - No job runs dependency install scripts while it holds a publishing
-#     credential: the publish job installs with --ignore-scripts and builds
-#     explicitly, and npm itself is pinned to an exact version.
+#   - Build once, publish that file. The verify job tests, packs and writes
+#     the SBOM and checksums, then hands them over as a workflow artifact. The
+#     publish job, which holds the publishing credentials, installs no
+#     dependencies and runs no build: it downloads the artifact (its digest is
+#     checked against the server's), checks the tarball against the SHA-256
+#     the verify job reported, attests it and publishes exactly that file.
+#     npm itself is pinned to an exact version.
 #   - npm-shrinkwrap.json ships in the package, so every install gets the
 #     dependency tree this workflow tested, with integrity hashes.
 #   - The GitHub release carries the tarball, a CycloneDX SBOM of production
@@ -37,10 +41,13 @@ concurrency:
 
 jobs:
   verify:
-    name: Test
+    name: Test and pack
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+      tarball-sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,6 +79,30 @@ jobs:
       - name: Benchmark
         run: npm run benchmark
 
+      # npm pack runs the prepare script (the TypeScript build) even with
+      # --ignore-scripts. That is fine here: this job holds no publishing
+      # credentials, and it is the reason packing no longer happens in the
+      # publish job.
+      - name: Pack, SBOM and checksums
+        id: pack
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          tarball="$(npm pack --ignore-scripts --pack-destination release --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].filename))')"
+          npm sbom --omit dev --sbom-format cyclonedx > release/context-hound.cdx.json
+          (cd release && sha256sum "$tarball" context-hound.cdx.json > SHA256SUMS)
+          cat release/SHA256SUMS
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "release/$tarball" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-package
+          path: release/
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
     name: Publish
     needs: verify
@@ -92,42 +123,44 @@ jobs:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
 
-      # This job can publish, so no dependency may run an install script here.
-      - name: Install (no lifecycle scripts)
-        run: npm ci --ignore-scripts
+      # This job holds the publishing credentials, so it installs no
+      # dependencies and runs no build: it publishes the tested tarball.
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-package
+          path: release
+          digest-mismatch: error
 
-      - name: Build
-        run: npm run build
+      - name: Check the tarball is the one the tests ran against
+        env:
+          TARBALL: ${{ needs.verify.outputs.tarball }}
+          EXPECTED_SHA256: ${{ needs.verify.outputs.tarball-sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$TARBALL" =~ ^context-hound-[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\.tgz$ ]] || { echo "::error::unexpected tarball name '$TARBALL'"; exit 1; }
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::missing tarball digest from the verify job"; exit 1; }
+          echo "$EXPECTED_SHA256  release/$TARBALL" | sha256sum -c -
+          (cd release && sha256sum -c SHA256SUMS)
 
       - name: Upgrade npm (trusted publishing needs 11.5.1 or later; pinned exactly)
         run: npm install --global --ignore-scripts npm@11.21.3
 
-      - name: Pack, SBOM and checksums
-        id: pack
-        run: |
-          set -euo pipefail
-          mkdir -p release
-          tarball="$(npm pack --ignore-scripts --pack-destination release --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].filename))')"
-          npm sbom --omit dev --sbom-format cyclonedx > release/context-hound.cdx.json
-          (cd release && sha256sum "$tarball" context-hound.cdx.json > SHA256SUMS)
-          cat release/SHA256SUMS
-          echo "tarball=release/$tarball" >> "$GITHUB_OUTPUT"
-
       - name: Attest build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ${{ steps.pack.outputs.tarball }}
+          subject-path: release/${{ needs.verify.outputs.tarball }}
 
       - name: Attest SBOM
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ${{ steps.pack.outputs.tarball }}
+          subject-path: release/${{ needs.verify.outputs.tarball }}
           sbom-path: release/context-hound.cdx.json
 
       - name: Publish to npm
-        run: npm publish "$TARBALL" --provenance --access public --ignore-scripts
+        run: npm publish "release/$TARBALL" --provenance --access public --ignore-scripts
         env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
+          TARBALL: ${{ needs.verify.outputs.tarball }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create GitHub release
