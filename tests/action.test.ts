@@ -204,6 +204,13 @@ describe('workflows', () => {
     expect(code).toMatch(/publish_results: true/);
   });
 
+  it('scorecard: the README badge is there exactly when results are published (the badge reads the published results)', () => {
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    const badge = '[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/IulianVOStrut/ContextHound/badge)](https://scorecard.dev/viewer/?uri=github.com/IulianVOStrut/ContextHound)';
+    const publishes = /publish_results: true/.test(read('scorecard.yml'));
+    expect(readme.includes(badge)).toBe(publishes);
+  });
+
   it('the published package ships npm-shrinkwrap.json', () => {
     const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { files: string[] };
     expect(pkgJson.files).toContain('npm-shrinkwrap.json');
