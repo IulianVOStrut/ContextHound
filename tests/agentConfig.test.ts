@@ -87,6 +87,8 @@ describe('parseJsonc', () => {
     expect(parseJsonc('{\n // c\n "a": "http://x/*y*/", /* b */ "b": [1, 2,],\n}')).toEqual({ a: 'http://x/*y*/', b: [1, 2] });
     expect(parseJsonc('{ "a": "say \\"hi\\" // not a comment" }')).toEqual({ a: 'say "hi" // not a comment' });
     expect(parseJsonc('{ broken')).toBeUndefined();
+    // Found by the fuzz tests: trailing-comma removal must not touch strings.
+    expect(parseJsonc('[{",}":"a,]"},]')).toEqual([{ ',}': 'a,]' }]);
   });
 });
 

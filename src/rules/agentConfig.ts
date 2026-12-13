@@ -38,10 +38,37 @@ export function parseJsonc(text: string): unknown {
     out += ch;
   }
   try {
-    return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'));
+    return JSON.parse(withoutTrailingCommas(out));
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Drop commas that are followed only by whitespace and a closing } or ],
+ * outside strings. A plain /,(\s*[}\]])/g would also rewrite string contents
+ * such as the key ",}" (found by the fuzz tests).
+ */
+function withoutTrailingCommas(text: string): string {
+  let out = '';
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      out += ch;
+      if (ch === '\\') { out += text[++i] ?? ''; continue; }
+      if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; continue; }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) j++;
+      if (text[j] === '}' || text[j] === ']') continue;
+    }
+    out += ch;
+  }
+  return out;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
