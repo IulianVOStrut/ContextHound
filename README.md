@@ -97,7 +97,7 @@ npx context-hound scan --dir .
 
 ---
 
-**Verifying what you install.** Releases are published from GitHub Actions with [npm provenance](https://docs.npmjs.com/generating-provenance-statements) (`npm audit signatures` checks it), and the package ships an `npm-shrinkwrap.json`, so every install gets the exact dependency versions the release was tested with, checked against their integrity hashes. Each GitHub release also carries the tarball, a CycloneDX SBOM and SHA-256 checksums.
+**Verifying what you install.** Releases are published from GitHub Actions with [npm provenance](https://docs.npmjs.com/generating-provenance-statements) (`npm audit signatures` checks it), and the package ships an `npm-shrinkwrap.json`, so every install gets the exact dependency versions the release was tested with, checked against their integrity hashes. Each GitHub release also carries the tarball, a CycloneDX SBOM and SHA-256 checksums, and the tarball has signed build-provenance and SBOM attestations (`gh attestation verify context-hound-<version>.tgz -R IulianVOStrut/ContextHound`).
 
 ---
 

@@ -179,9 +179,15 @@ the default `include`). The `agentic` preset includes `CFG-*`.
   scripts (`npm ci --ignore-scripts`, explicit build, tarball publish with
   `--ignore-scripts`), npm is pinned to an exact version, the verify job drops
   its git credentials, and the GitHub release carries the tarball, a CycloneDX
-  SBOM and SHA-256 checksums.
+  SBOM and SHA-256 checksums. The tarball gets signed GitHub artifact
+  attestations for its SLSA build provenance and its SBOM (`actions/attest`
+  v4.2.2, pinned by commit), verifiable with `gh attestation verify`.
 - **CodeQL workflow** for the TypeScript source and the GitHub Actions
   workflows (security-extended queries; fixtures and benchmarks excluded).
+- **OpenSSF Scorecard workflow** (`ossf/scorecard-action` v2.6.0, pinned by
+  commit): weekly and on pushes to main, results in code scanning and
+  published to the Scorecard API. A test keeps the workflow within the rules
+  the API enforces on published results.
 - **PR comment author.** The comment script no longer assumes
   `github-actions[bot]`: it detects the login behind a personal access token
   or GitHub App token, or takes the new `comment-author` input, so it updates

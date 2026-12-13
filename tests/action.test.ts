@@ -160,6 +160,36 @@ describe('workflows', () => {
     expect(release.slice(0, release.indexOf('\n  publish:'))).toMatch(/persist-credentials: false/);
   });
 
+  it('release: attests the published tarball (build provenance and SBOM) with the permissions attest needs', () => {
+    const release = read('release.yml');
+    const publish = release.slice(release.indexOf('\n  publish:'));
+    const attest = publish.match(/uses: actions\/attest@[0-9a-f]{40} # v\d/g) ?? [];
+    expect(attest).toHaveLength(2);
+    expect(publish).toMatch(/subject-path: \$\{\{ steps\.pack\.outputs\.tarball \}\}/);
+    expect(publish).toMatch(/sbom-path: release\/context-hound\.cdx\.json/);
+    for (const perm of ['id-token: write', 'attestations: write', 'artifact-metadata: write']) expect(publish).toContain(perm);
+    // Attest before publishing, so a failed attestation stops the release.
+    expect(publish.indexOf('actions/attest@')).toBeLessThan(publish.indexOf('npm publish'));
+  });
+
+  it('scorecard: stays within the rules the Scorecard API enforces on published results', () => {
+    const wf = read('scorecard.yml');
+    const code = wf.split('\n').filter(l => !l.trimStart().startsWith('#')).join('\n');
+    // No workflow-level write permissions, env or defaults.
+    expect(code).toMatch(/^permissions: read-all$/m);
+    expect(code).not.toMatch(/^(env|defaults):/m);
+    // The job uses only approved actions, and no run steps.
+    const allowed = ['actions/checkout', 'actions/upload-artifact', 'github/codeql-action/upload-sarif', 'ossf/scorecard-action', 'step-security/harden-runner'];
+    const used = [...code.matchAll(/uses: ([\w.-]+\/[\w./-]+)@/g)].map(m => m[1]);
+    expect(used).toContain('ossf/scorecard-action');
+    for (const u of used) expect(allowed).toContain(u);
+    expect(code).not.toMatch(/^\s+(?:-\s+)?run:/m);
+    expect(code).not.toMatch(/^\s+(env|defaults|container|services):/m);
+    expect(code).toMatch(/runs-on: ubuntu-latest/);
+    expect(code).toMatch(/id-token: write/);
+    expect(code).toMatch(/publish_results: true/);
+  });
+
   it('the published package ships npm-shrinkwrap.json', () => {
     const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { files: string[] };
     expect(pkgJson.files).toContain('npm-shrinkwrap.json');
