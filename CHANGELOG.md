@@ -7,6 +7,14 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ## [Unreleased]
 
+---
+
+## [2.3.1] - 2026-12-24
+
+The first published release of the 2.3 line. 2.3.0 was tagged but never reached
+npm because its publish step failed, so upgrading from 2.2.2 brings in
+everything listed under 2.3.0 below, including its "Upgrading" notes.
+
 ### Security
 
 - **Linear-time scans of code files** (found by CodeQL security-extended).
