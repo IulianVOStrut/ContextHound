@@ -53,7 +53,7 @@ export const encodingRules: Rule[] = [
       // so we do not flag Base64 used in unrelated parts of the codebase.
       if (prompt.kind === 'code-block') {
         const hasPromptContext =
-          /(?:messages\s*(?:\??\.)?\s*push|role\s*:\s*['"`](?:system|user)|systemPrompt\s*[=+]|\.prompt\s*[=+]|prompt\s*\+=)/i.test(
+          /(?:messages\s*(?:\??\.\s*)?push|role\s*:\s*['"`](?:system|user)|systemPrompt\s*[=+]|\.prompt\s*[=+]|prompt\s*\+=)/i.test(
             prompt.text,
           );
         if (!hasPromptContext) return [];
@@ -66,7 +66,7 @@ export const encodingRules: Rule[] = [
       const base64VarPattern = /(?:atob|btoa)\s*\(\s*(?!['"`\d])\s*[a-zA-Z_$]/i;
       // Buffer.from(variable, 'base64'): decoding from base64 using a variable
       const bufferDecodePattern =
-        /Buffer\.from\s*\(\s*(?!['"`\d])\s*[a-zA-Z_$][^,)]*,\s*['"]base64['"]/i;
+        /Buffer\.from\s*\(\s*(?!['"`\d])\s*[a-zA-Z_$][^,)\n]{0,200},\s*['"]base64['"]/i;
 
       lines.forEach((line, i) => {
         if (base64VarPattern.test(line) || bufferDecodePattern.test(line)) {

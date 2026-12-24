@@ -175,7 +175,7 @@ export const outputHandlingRules: Rule[] = [
       const llmCallPattern =
         /(?:\.chat\.completions\.create|\.messages\.create|\.complete\s*\(|ChatOpenAI\b|ChatAnthropic\b|\.invoke\s*\()/i;
       const cacheWritePattern =
-        /(?:(?:redis|cache|memcached|nodeCache|cacheClient|store)\s*(?:\??\.)?\s*(?:set|put|store|hset|setex|mset)\s*\(|await\s+cache\.set\s*\(|\.setCache\s*\()/i;
+        /(?:(?:redis|cache|memcached|nodeCache|cacheClient|store)\s*(?:\??\.\s*)?(?:set|put|store|hset|setex|mset)\s*\(|await\s+cache\.set\s*\(|\.setCache\s*\()/i;
 
       if (!llmCallPattern.test(text) || !cacheWritePattern.test(text)) return [];
 

@@ -3,7 +3,7 @@
  * These tests spawn the compiled CLI as a child process.
  * Run `npm run build` before running these tests.
  */
-import { execSync, spawnSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -55,7 +55,7 @@ describe('hound init', () => {
     const result = runCli(['init'], { INIT_CWD: tmpDir });
     // CLI uses process.cwd() for init, so we need to run with cwd override
     // Re-run via execSync with cwd
-    execSync(`node ${CLI} init`, { cwd: tmpDir });
+    execFileSync('node', [CLI, 'init'], { cwd: tmpDir });
     const configPath = path.join(tmpDir, '.contexthoundrc.json');
     expect(fs.existsSync(configPath)).toBe(true);
     const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -73,7 +73,7 @@ describe('hound init', () => {
 
   it('overwrites with --force', () => {
     fs.writeFileSync(path.join(tmpDir, '.contexthoundrc.json'), '{"threshold":99}');
-    execSync(`node ${CLI} init --force`, { cwd: tmpDir });
+    execFileSync('node', [CLI, 'init', '--force'], { cwd: tmpDir });
     const config = JSON.parse(fs.readFileSync(path.join(tmpDir, '.contexthoundrc.json'), 'utf8'));
     expect(config.threshold).toBe(60); // reset to template default
   });

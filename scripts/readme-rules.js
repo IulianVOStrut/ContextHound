@@ -39,8 +39,18 @@ const FAMILIES = [
 
 const SEVERITY = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
 
+// Escape pipes for a GFM table cell, doubling any backslashes before them so
+// "\|" cannot turn into an escaped backslash plus a live delimiter (same as
+// escapeTablePipes in src/report/sanitize.ts).
 function cell(text) {
-  return String(text).replace(/\|/g, '\\|');
+  let out = '';
+  let backslashes = 0;
+  for (const ch of String(text)) {
+    if (ch === '\\') { backslashes++; continue; }
+    out += ch === '|' ? '\\'.repeat(backslashes * 2) + '\\|' : '\\'.repeat(backslashes) + ch;
+    backslashes = 0;
+  }
+  return out + '\\'.repeat(backslashes);
 }
 
 function idOrder(a, b) {

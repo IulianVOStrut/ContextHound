@@ -117,7 +117,7 @@ export const unsafeToolsRules: Rule[] = [
 
       // name or url field set from an HTTP source via template literal or property access
       const dynamicToolPattern =
-        /(?:name|url|endpoint)\s*:\s*(?:\$\{(?:req|request|ctx|input|user|params|query)\b|(?:req|request|ctx)\s*(?:\??\.)?\s*(?:body|query|params))/i;
+        /(?:name|url|endpoint)\s*:\s*(?:\$\{(?:req|request|ctx|input|user|params|query)\b|(?:req|request|ctx)\s*(?:\??\.\s*)?(?:body|query|params))/i;
 
       lines.forEach((line, i) => {
         if (dynamicToolPattern.test(line)) {

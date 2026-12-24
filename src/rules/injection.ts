@@ -445,7 +445,7 @@ export const injectionRules: Rule[] = [
 
       // Require LLM API call context in the file
       const llmContextPattern =
-        /(?:openai|anthropic|gemini|\.chat\.completions|\.messages\.create|messages\s*(?:\??\.)?\s*push|systemPrompt|createCompletion|\.complete\s*\()/i;
+        /(?:openai|anthropic|gemini|\.chat\.completions|\.messages\.create|messages\s*(?:\??\.\s*)?push|systemPrompt|createCompletion|\.complete\s*\()/i;
       if (!llmContextPattern.test(text)) return [];
 
       const results: RuleMatch[] = [];
@@ -453,7 +453,7 @@ export const injectionRules: Rule[] = [
 
       // Browser/client-side sources that carry attacker-controlled content
       const domSourcePattern =
-        /(?:window\.location\.(?:search|hash|href|pathname)\b|document\.cookie\b|document\.querySelector\s*\(|document\.getElementById\s*\(|(?:element|el|node|div|span|input)\s*(?:\??\.)?\s*(?:inner|outer)HTML\b|new\s+URLSearchParams\s*\(\s*window\.location|location\.(?:search|hash)\b)/i;
+        /(?:window\.location\.(?:search|hash|href|pathname)\b|document\.cookie\b|document\.querySelector\s*\(|document\.getElementById\s*\(|(?:element|el|node|div|span|input)\s*(?:\??\.\s*)?(?:inner|outer)HTML\b|new\s+URLSearchParams\s*\(\s*window\.location|location\.(?:search|hash)\b)/i;
 
       lines.forEach((line, i) => {
         if (domSourcePattern.test(line)) {

@@ -66,13 +66,14 @@
     "@typescript-eslint/eslint-plugin": "^8.71.0",
     "@typescript-eslint/parser": "^8.71.0",
     "eslint": "^10.0.2",
+    "fast-check": "^4.11.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.1.2",
     "typescript": "^5.3.3"
   },
   "overrides": {
     "@babel/core": "^7.29.7",
-    "handlebars": "^4.7.9",
+    "handlebars": "^4.7.10",
     "flatted": "^3.4.2",
     "js-yaml": "^4.2.0",
     "brace-expansion@1": "^1.1.15",
@@ -88,7 +89,10 @@
     },
     "jest-util": {
       "picomatch": "^4.0.4"
-    }
+    },
+    "cross-spawn": "^7.1.2",
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.13"
   },
   "engines": {
     "node": ">=20.19.0"

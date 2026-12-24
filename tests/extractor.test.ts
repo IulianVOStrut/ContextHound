@@ -6,18 +6,18 @@ import { runScan } from '../src/scanner/pipeline';
 import { computeFixes, applyFixes } from '../src/fix';
 import { DEFAULT_CONFIG } from '../src/config/defaults';
 
+// One private directory per run (mkdtemp), not predictable names in the
+// shared temp directory.
+const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hound-extractor-test-'));
+
 function writeTmp(name: string, content: string): string {
-  const filePath = path.join(os.tmpdir(), `hound-extractor-test-${name}`);
+  const filePath = path.join(TMP_DIR, name);
   fs.writeFileSync(filePath, content, 'utf8');
   return filePath;
 }
 
 afterAll(() => {
-  // Clean up tmp files
-  const tmpFiles = fs.readdirSync(os.tmpdir()).filter(f => f.startsWith('hound-extractor-test-'));
-  for (const f of tmpFiles) {
-    try { fs.unlinkSync(path.join(os.tmpdir(), f)); } catch { /* ignore */ }
-  }
+  fs.rmSync(TMP_DIR, { recursive: true, force: true });
 });
 
 describe('extractPrompts: .md file', () => {
