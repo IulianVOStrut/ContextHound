@@ -7,6 +7,12 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ## [Unreleased]
 
+### Changed
+
+- **Release workflow**: the major tag (`@v2`) moves only once npm serves the new
+  version, and serves the exact file that was tested. For 2.3.1 it moved as soon
+  as npm accepted the package, when the Action could not install it yet.
+
 ---
 
 ## [2.3.1] - 2026-12-24
