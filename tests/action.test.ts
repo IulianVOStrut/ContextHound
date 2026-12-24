@@ -138,6 +138,9 @@ describe('action.yml scan step', () => {
   });
 });
 
+interface LockEntry { dev?: boolean; devOptional?: boolean; dependencies?: Record<string, string>; devDependencies?: Record<string, string> }
+interface Lock { packages: Record<string, LockEntry> }
+
 describe('workflows', () => {
   const dir = path.join(ROOT, '.github', 'workflows');
   const files = fs.readdirSync(dir).filter(f => /\.ya?ml$/.test(f));
@@ -225,10 +228,41 @@ describe('workflows', () => {
     }
   });
 
-  it('the published package ships npm-shrinkwrap.json', () => {
-    const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { files: string[] };
+  it('the package ships a generated npm-shrinkwrap.json, and the repository keeps package-lock.json', () => {
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { files: string[]; scripts: Record<string, string> };
     expect(pkgJson.files).toContain('npm-shrinkwrap.json');
-    expect(fs.existsSync(path.join(ROOT, 'npm-shrinkwrap.json'))).toBe(true);
-    expect(fs.existsSync(path.join(ROOT, 'package-lock.json'))).toBe(false);
+    expect(pkgJson.scripts.prepack).toBe('node scripts/release-shrinkwrap.js write');
+    expect(pkgJson.scripts.postpack).toBe('node scripts/release-shrinkwrap.js clean');
+    expect(fs.existsSync(path.join(ROOT, 'package-lock.json'))).toBe(true);
+    // A committed npm-shrinkwrap.json would take precedence over package-lock.json.
+    expect(fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8').split(/\r?\n/)).toContain('npm-shrinkwrap.json');
+  });
+
+  it('the shipped shrinkwrap lists runtime dependencies only', () => {
+    // npm installs everything a dependency's shrinkwrap lists, development
+    // packages included; 2.3.1 added 403 packages instead of 23.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { runtimeLock } = require('../scripts/release-shrinkwrap.js') as { runtimeLock: (lock: Lock) => Lock };
+    const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')) as Lock;
+    const shipped = runtimeLock(lock).packages;
+    const names = Object.keys(shipped);
+    for (const dep of Object.keys(lock.packages[''].dependencies ?? {})) expect(names).toContain(`node_modules/${dep}`);
+    for (const dep of Object.keys(lock.packages[''].devDependencies ?? {})) expect(names).not.toContain(`node_modules/${dep}`);
+    expect(shipped['']).not.toHaveProperty('devDependencies');
+    expect(Object.values(shipped).some(p => p.dev || p.devOptional)).toBe(false);
+    // Versions and integrity hashes are unchanged.
+    for (const name of names.filter(n => n !== '')) expect(shipped[name]).toEqual(lock.packages[name]);
+  });
+
+  it('CI and the release check a registry install of the tarball', () => {
+    expect(read('ci.yml')).toMatch(/node scripts\/check-install\.js/);
+    const release = read('release.yml');
+    const write = release.indexOf('release-shrinkwrap.js write');
+    const pack = release.indexOf('npm pack --ignore-scripts');
+    const check = release.indexOf('check-install.js "release/$tarball"');
+    expect(write).toBeGreaterThan(-1);
+    expect(pack).toBeGreaterThan(write);
+    expect(check).toBeGreaterThan(pack);
+    expect(release.indexOf('actions/upload-artifact@')).toBeGreaterThan(check);
   });
 });

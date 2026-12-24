@@ -68,5 +68,8 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev
 
-      - name: Check the package contents
-        run: npm pack --dry-run
+      - name: Check the package contents and a registry install
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --pack-destination "$RUNNER_TEMP/pack"
+          node scripts/check-install.js "$RUNNER_TEMP"/pack/context-hound-*.tgz

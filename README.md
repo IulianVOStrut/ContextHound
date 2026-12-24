@@ -98,7 +98,7 @@ npx context-hound scan --dir .
 
 ---
 
-**Verifying what you install.** Releases are published from GitHub Actions with [npm provenance](https://docs.npmjs.com/generating-provenance-statements) (`npm audit signatures` checks it), and the package ships an `npm-shrinkwrap.json`, so every install gets the exact dependency versions the release was tested with, checked against their integrity hashes. Each GitHub release also carries the tarball, a CycloneDX SBOM and SHA-256 checksums, and the tarball has signed build-provenance and SBOM attestations (`gh attestation verify context-hound-<version>.tgz -R IulianVOStrut/ContextHound`).
+**Verifying what you install.** Releases are published from GitHub Actions with [npm provenance](https://docs.npmjs.com/generating-provenance-statements) (`npm audit signatures` checks it), and the package ships an `npm-shrinkwrap.json`, listing only runtime dependencies, so every install gets the exact versions the release was tested with, checked against their integrity hashes. Each GitHub release also carries the tarball, a CycloneDX SBOM and SHA-256 checksums, and the tarball has signed build-provenance and SBOM attestations (`gh attestation verify context-hound-<version>.tgz -R IulianVOStrut/ContextHound`).
 
 ---
 
@@ -291,7 +291,7 @@ For stricter supply-chain hygiene, pin the Action to a release commit SHA instea
         with:
           node-version: '22'
 
-      - run: npm install -g context-hound@2.3.1
+      - run: npm install -g context-hound@2.3.2
 
       - run: hound scan --format console,sarif,github-annotations --out results
 
@@ -529,7 +529,7 @@ ContextHound ships a [pre-commit](https://pre-commit.com) hook. Add it to your `
 ```yaml
 repos:
   - repo: https://github.com/IulianVOStrut/ContextHound
-    rev: v2.3.1
+    rev: v2.3.2
     hooks:
       - id: contexthound
         # optional: scan only changed files and fail on high-severity findings:
@@ -1040,7 +1040,7 @@ The benchmark scans two fixture directories:
 | `benchmarks/safe/` | 19 realistic benign files: README, changelog and security docs, a news dataset, a system prompt that quotes attacks in order to refuse them, standard chat and RAG code with delimiters, Python logging, PyTorch `model.eval()`, configs. Expect **0** findings |
 | `benchmarks/unsafe/` | 15 files with real vulnerabilities, each labelled with the rule that must fire |
 
-**Results on 2.3.1:**
+**Results on 2.3.2:**
 
 ```
 File-level FP rate:   0.0%   (0 / 19 safe files produced findings)

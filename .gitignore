@@ -1,4 +1,6 @@
 node_modules/
+# Generated while packing (scripts/release-shrinkwrap.js)
+npm-shrinkwrap.json
 dist/
 coverage/
 
