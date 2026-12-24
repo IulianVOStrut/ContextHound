@@ -27,6 +27,9 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 - CI and the release workflow install the packed tarball from a local registry
   and fail if anything other than the runtime dependencies is added.
 - The GitHub Action installs the scanner with `--omit=dev`.
+- **Release workflow**: the major tag (`@v2`) moves only once npm serves the new
+  version, and serves the exact file that was tested. For 2.3.1 it moved as soon
+  as npm accepted the package, when the Action could not install it yet.
 
 ---
 
