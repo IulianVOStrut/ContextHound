@@ -5,7 +5,7 @@
 //
 // `npm install ./file.tgz` skips a dependency's development packages, but an
 // install by name from a registry does not, so the tarball is served from a
-// local registry. Requests for other packages are redirected to npmjs.org.
+// local registry. Packages in package-lock.json are redirected to npmjs.org.
 
 const { execFileSync, spawn } = require('child_process');
 const { createHash } = require('crypto');
@@ -28,6 +28,18 @@ function nameAndVersion(packages) {
     .sort();
 }
 
+/** Request path -> npmjs.org URL for every package in the lockfile, development packages included. */
+function upstreamUrls(packages) {
+  const urls = new Map();
+  for (const [location, entry] of Object.entries(packages)) {
+    if (location === '') continue;
+    const metadata = `/${packageName(location).replace('/', '%2f')}`;
+    urls.set(metadata, `https://registry.npmjs.org${metadata}`);
+    urls.set(new URL(entry.resolved).pathname, entry.resolved);
+  }
+  return urls;
+}
+
 /** Run npm without blocking the event loop: this process is also the registry. */
 function npm(args, cwd) {
   return new Promise((resolve, reject) => {
@@ -45,6 +57,8 @@ async function main() {
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
   const tarballPath = `/${pkg.name}/-/${pkg.name}-${pkg.version}.tgz`;
 
+  const upstream = upstreamUrls(lock.packages);
+
   const server = http.createServer((req, res) => {
     if (req.url === tarballPath) {
       res.end(tarball);
@@ -60,8 +74,12 @@ async function main() {
         'dist-tags': { latest: version },
         versions: { [version]: { name, version, dependencies, bin, engines, _hasShrinkwrap: true, dist } },
       }));
+    } else if (upstream.has(req.url)) {
+      // The target comes from the lockfile, never from the request.
+      res.writeHead(302, { location: upstream.get(req.url) });
+      res.end();
     } else {
-      res.writeHead(302, { location: `https://registry.npmjs.org${req.url}` });
+      res.writeHead(404);
       res.end();
     }
   });
