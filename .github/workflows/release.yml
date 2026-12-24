@@ -20,7 +20,8 @@ name: Release
 #     provenance, and the SBOM), verifiable with `gh attestation verify`.
 #
 # The publish job runs in the `npm-publish` environment, so it waits for a
-# required reviewer after the checks pass.
+# required reviewer after the checks pass. The major tag (@vN) moves only once
+# npm serves the published file.
 #
 # One-time setup:
 #   - GitHub: Settings > Environments > New environment `npm-publish`. Add
@@ -110,7 +111,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: npm-publish
     permissions:
-      contents: write           # create the GitHub Release and move the major tag
+      contents: write           # create the GitHub Release
       id-token: write           # npm provenance, trusted publishing, attestation signing
       attestations: write       # store the artifact attestations
       artifact-metadata: write  # artifact storage records for the attestations
@@ -190,6 +191,48 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag \
             release/*.tgz release/context-hound.cdx.json release/SHA256SUMS
+
+  # npm accepts a package before it serves it: 2.3.1 took about two minutes and
+  # 2.2.2 about 27. The Action installs its own version from npm, so moving @vN
+  # any earlier breaks everyone who pins it. The wait downloads the file rather
+  # than asking `npm view`, because the registry's CDN can keep answering 404
+  # for the tarball for a few minutes after the version is listed.
+  # This is a separate job so that "Re-run failed jobs" repeats only the wait,
+  # never the publish.
+  major-tag:
+    name: Move major version tag
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: write  # move the major tag
+    steps:
+      # Downloads the way the Action does and compares with the tested file.
+      # Runs before the checkout, so no git credentials are on disk yet.
+      - name: Wait until npm serves the published tarball
+        env:
+          TARBALL: ${{ needs.verify.outputs.tarball }}
+          EXPECTED_SHA256: ${{ needs.verify.outputs.tarball-sha256 }}
+          WAIT_SECONDS: '3600'
+          POLL_SECONDS: '30'
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          cd "$(mktemp -d)"
+          deadline=$((SECONDS + WAIT_SECONDS))
+          until npm pack "context-hound@$version" --ignore-scripts --prefer-online --loglevel error; do
+            if (( SECONDS >= deadline )); then
+              echo "::error::npm does not serve context-hound@$version after $WAIT_SECONDS seconds; the major tag was not moved. Once it is available, re-run the failed job."
+              exit 1
+            fi
+            echo "context-hound@$version is not on npm yet; checking again in $POLL_SECONDS seconds"
+            sleep "$POLL_SECONDS"
+          done
+          echo "$EXPECTED_SHA256  $TARBALL" | sha256sum -c - \
+            || { echo "::error::npm serves a different file from the one that was tested; the major tag was not moved"; exit 1; }
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Move major version tag (lets users pin the Action to @vN)
         run: |

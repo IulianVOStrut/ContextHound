@@ -152,7 +152,7 @@ describe('workflows', () => {
   it('release: the publishing job installs and builds nothing, and publishes the tested tarball', () => {
     const release = read('release.yml');
     const verify = release.slice(release.indexOf('\n  verify:'), release.indexOf('\n  publish:'));
-    const publish = release.slice(release.indexOf('\n  publish:'));
+    const publish = release.slice(release.indexOf('\n  publish:'), release.indexOf('\n  major-tag:'));
     // The verify job tests, packs and hands the files over.
     expect(verify).toMatch(/persist-credentials: false/);
     expect(verify).toMatch(/npm pack --ignore-scripts/);
@@ -179,7 +179,7 @@ describe('workflows', () => {
 
   it('release: attests the published tarball (build provenance and SBOM) with the permissions attest needs', () => {
     const release = read('release.yml');
-    const publish = release.slice(release.indexOf('\n  publish:'));
+    const publish = release.slice(release.indexOf('\n  publish:'), release.indexOf('\n  major-tag:'));
     const attest = publish.match(/uses: actions\/attest@[0-9a-f]{40} # v\d/g) ?? [];
     expect(attest).toHaveLength(2);
     expect(publish).toMatch(/subject-path: release\/\$\{\{ needs\.verify\.outputs\.tarball \}\}/);
@@ -187,6 +187,21 @@ describe('workflows', () => {
     for (const perm of ['id-token: write', 'attestations: write', 'artifact-metadata: write']) expect(publish).toContain(perm);
     // Attest before publishing, so a failed attestation stops the release.
     expect(publish.indexOf('actions/attest@')).toBeLessThan(publish.indexOf('npm publish'));
+  });
+
+  it('release: moves the major tag only after npm serves the tested tarball', () => {
+    const release = read('release.yml');
+    const job = release.slice(release.indexOf('\n  major-tag:'));
+    expect(job).toContain('needs: [verify, publish]');
+    const wait = job.indexOf('npm pack "context-hound@$version"');
+    const check = job.indexOf('sha256sum -c');
+    const move = job.indexOf('git push --force origin "refs/tags/$major"');
+    expect(wait).toBeGreaterThan(-1);
+    expect(check).toBeGreaterThan(wait);
+    expect(move).toBeGreaterThan(check);
+    // Nothing else moves the tag, and this job gets no publishing credentials.
+    expect(release.split('refs/tags/$major')).toHaveLength(2);
+    expect(job).not.toMatch(/id-token|NPM_TOKEN|environment:/);
   });
 
   it('scorecard: stays within the rules the Scorecard API enforces on published results', () => {
