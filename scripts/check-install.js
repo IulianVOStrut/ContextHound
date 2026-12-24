@@ -33,7 +33,7 @@ function upstreamUrls(packages) {
   const urls = new Map();
   for (const [location, entry] of Object.entries(packages)) {
     if (location === '') continue;
-    const metadata = `/${packageName(location).replace('/', '%2f')}`;
+    const metadata = `/${packageName(location).replaceAll('/', '%2f')}`;
     urls.set(metadata, `https://registry.npmjs.org${metadata}`);
     urls.set(new URL(entry.resolved).pathname, entry.resolved);
   }
