@@ -1,6 +1,6 @@
 {
   "name": "context-hound",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Developer-first prompt-injection scanner for CI and local use",
   "main": "dist/index.js",
   "exports": {
@@ -41,6 +41,8 @@
     "lint": "eslint src --max-warnings 0",
     "benchmark": "npm run build && node scripts/benchmark.js",
     "prepare": "npm run build",
+    "prepack": "node scripts/release-shrinkwrap.js write",
+    "postpack": "node scripts/release-shrinkwrap.js clean",
     "prepublishOnly": "npm run build",
     "schema": "npm run build && node scripts/generate-schema.js",
     "docs": "npm run build && node scripts/readme-rules.js"

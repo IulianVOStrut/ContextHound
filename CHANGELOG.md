@@ -7,8 +7,26 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ## [Unreleased]
 
+---
+
+## [2.3.2] - 2026-12-24
+
+### Fixed
+
+- **Oversized installs.** In 2.3.1, `npm install context-hound` in a project
+  added 403 packages (about 148 MB) instead of 23, because the
+  `npm-shrinkwrap.json` in the package also listed the development
+  dependencies. `npm audit` then reported a moderate `semver` advisory from
+  those tools. The shipped file now lists runtime dependencies only, with the
+  same versions and integrity hashes. Global installs were not affected.
+
 ### Changed
 
+- The repository keeps `package-lock.json`, and `npm-shrinkwrap.json` is
+  generated from it while packing.
+- CI and the release workflow install the packed tarball from a local registry
+  and fail if anything other than the runtime dependencies is added.
+- The GitHub Action installs the scanner with `--omit=dev`.
 - **Release workflow**: the major tag (`@v2`) moves only once npm serves the new
   version, and serves the exact file that was tested. For 2.3.1 it moved as soon
   as npm accepted the package, when the Action could not install it yet.

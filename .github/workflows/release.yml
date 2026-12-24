@@ -12,8 +12,11 @@ name: Release
 #     the verify job reported, attests it and publishes exactly that file.
 #     npm is pinned through an exact Node.js version that bundles it, so
 #     nothing is installed from the registry in the publish job.
-#   - npm-shrinkwrap.json ships in the package, so every install gets the
-#     dependency tree this workflow tested, with integrity hashes.
+#   - The package ships an npm-shrinkwrap.json generated from
+#     package-lock.json without the development dependencies, so every install
+#     gets the runtime dependency tree this workflow tested, with integrity
+#     hashes. The verify job installs the tarball from a local registry to
+#     check that.
 #   - The GitHub release carries the tarball, a CycloneDX SBOM of production
 #     dependencies and SHA-256 checksums; npm carries the provenance.
 #   - The tarball gets two signed GitHub artifact attestations (SLSA build
@@ -90,7 +93,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
+          # --ignore-scripts skips prepack and postpack, so run them here.
+          node scripts/release-shrinkwrap.js write
           tarball="$(npm pack --ignore-scripts --pack-destination release --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].filename))')"
+          node scripts/release-shrinkwrap.js clean
+          node scripts/check-install.js "release/$tarball"
           npm sbom --omit dev --sbom-format cyclonedx > release/context-hound.cdx.json
           (cd release && sha256sum "$tarball" context-hound.cdx.json > SHA256SUMS)
           cat release/SHA256SUMS

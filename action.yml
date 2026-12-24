@@ -26,7 +26,7 @@ inputs:
   version:
     description: 'Exact context-hound npm version to run. Defaults to the version released with this Action.'
     required: false
-    default: '2.3.1'
+    default: '2.3.2'
   dir:
     description: 'Directory to scan, relative to the workspace.'
     required: false
@@ -135,7 +135,7 @@ runs:
           exit 1
         fi
         prefix="$RUNNER_TEMP/contexthound-$VERSION"
-        npm install --prefix "$prefix" --no-audit --no-fund --ignore-scripts --no-save "context-hound@$VERSION"
+        npm install --prefix "$prefix" --no-audit --no-fund --ignore-scripts --omit=dev --no-save "context-hound@$VERSION"
         echo "bin=$prefix/node_modules/.bin/hound" >> "$GITHUB_OUTPUT"
         echo "pkg=$prefix" >> "$GITHUB_OUTPUT"
 
