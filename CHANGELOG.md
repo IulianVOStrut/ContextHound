@@ -7,6 +7,51 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ## [Unreleased]
 
+### Security
+
+- **Linear-time scans of code files** (found by CodeQL security-extended).
+  Patterns in the extractor and the rules for optional `.` / `?.` calls,
+  `Buffer.from(...)`, template literals and log or error messages were
+  quadratic on crafted input: 50,000 to 240,000 characters took about a second.
+  They are now linear or bounded, and the ReDoS test suite also times prompt
+  extraction on code files.
+- **Link and mention injection in reports.** A file name containing `\|` could
+  break out of its table cell and add a live link or @mention to the pull
+  request comment. Backslashes before a pipe are now doubled there, in the
+  Markdown report and in the README rule tables.
+- **Suppression bypass.** With `suppressions: require-reason`, the `--` of a
+  closing `-->` was read as the reason separator, so
+  `<!-- hound-disable-next-line X -->` passed without a reason. Comment
+  terminators (now including `--!>`) are removed first. HTML-style directives
+  that only passed this way are now reported in `ignoredSuppressions`.
+
+### Changed
+
+- `Buffer.from(...)` Base64 patterns match calls whose arguments are on one
+  line and up to 200 characters long.
+- Shell scripts count as calling an LLM only when `curl` is given a full
+  `http://` or `https://` URL on the OpenAI or Anthropic API host.
+- Updated `ignore` to 7.0.17, the lint and test toolchain, and the pinned
+  `actions/setup-node` (v7.2.0) and `github/codeql-action` (v4.39.6).
+  `cross-spawn`, `glob`, `handlebars` and `minimatch` are overridden to patched
+  versions; they are used only in development.
+
+### Fixed
+
+- **Release workflow.** npm read `release/<file>.tgz` as a GitHub repository
+  shorthand, so the 2.3.0 publish failed. The path now starts with `./`, and
+  the publish job uses the npm bundled with a pinned Node.js version instead
+  of installing one.
+- Agent and MCP configuration files with comments: removing trailing commas
+  also changed text inside strings (the key `",}"` became `"}"`).
+- `hound init` creates its config file in one step, so it cannot overwrite a
+  file created between the check and the write.
+
+### Added
+
+- Property-based fuzz tests (`tests/fuzz.test.ts`, using `fast-check`) for the
+  code that handles untrusted input.
+
 ---
 
 ## [2.3.0] - 2026-12-12
