@@ -44,6 +44,18 @@ describe('fuzz: invariants', () => {
     }), { numRuns: RUNS });
   });
 
+  it('maskSecrets hides an unquoted value assigned to a secret-named key, and is idempotent', () => {
+    const name = fc.constantFrom('password', 'DB_PASSWORD', 'api_key', 'apiKey', 'client-secret', 'token', 'pwd');
+    const sep = fc.constantFrom('=', ': ', ' = ', ':', ' := ');
+    // Letters, a digit and symbols that are legal in passwords; no call syntax.
+    const value = fc.string({ unit: fc.constantFrom(...'abcXYZ0123456789!@#%^&*,;.-_'.split('')), minLength: 9, maxLength: 60 }).map(s => `q7${s}`);
+    fc.assert(fc.property(name, sep, value, fc.string({ maxLength: 60 }), (n, s, v, after) => {
+      const once = maskSecrets(`${n}${s}${v} ${after}`);
+      expect(once.startsWith(`${n}${s}${v.slice(0, 4)}********`)).toBe(true);
+      expect(maskSecrets(once)).toBe(once);
+    }), { numRuns: RUNS });
+  });
+
   it('markdownAndHtmlUrls only returns http(s) URLs that occur in the input', () => {
     fc.assert(fc.property(over(MARKUP, 300), text => {
       for (const { url } of markdownAndHtmlUrls(text)) {

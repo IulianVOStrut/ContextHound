@@ -107,6 +107,19 @@ describe('rules never throw on hostile identifiers', () => {
 // The runtime guard reads live, attacker-controlled messages and model output,
 // so its own scans (link and image extraction, URL checks) are held to the
 // same budget.
+describe('maskSecrets runs in linear time on secret-named keys', () => {
+  it.each([
+    'password=', 'password: ', 'token', 'token ', 'pwd:=', 'api_key="', 'secret=a', 'password=a(', 'password=1,',
+  ])('%j repeated', unit => {
+    const text = unit.repeat(Math.ceil(200_000 / unit.length));
+    const t0 = Date.now();
+    maskSecrets(text);
+    maskSecrets(`password${' '.repeat(200_000)}x`);
+    maskSecrets(`password=${'a'.repeat(200_000)}`);
+    expect(Date.now() - t0).toBeLessThan(BUDGET_MS);
+  });
+});
+
 describe('runtime guard runs in linear time on pathological input', () => {
   const guard = createGuard({ policy: {}, output: { canaries: ['canary-1'] } });
   for (const token of TOKENS) {

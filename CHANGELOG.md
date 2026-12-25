@@ -7,6 +7,18 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ## [Unreleased]
 
+### Fixed
+
+- **Unquoted secrets in evidence.** Reports masked known token formats and
+  quoted values, but showed an unquoted one such as `password: hunter2...` or
+  `DB_PASSWORD=...` in full. Any value of 8 or more characters with a digit that
+  is assigned to a secret-named key is now masked, quoted or not. Which findings
+  are reported, and their scores, do not change.
+
+  Upgrading: fingerprints include the evidence, so a finding whose evidence is
+  masked for the first time is listed once as new against an existing baseline.
+  Save a new baseline after upgrading.
+
 ### Changed
 
 - Updated `ignore` to 7.0.18, `@typescript-eslint` to 8.77.0 and `fast-check` to
