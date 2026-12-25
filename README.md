@@ -292,7 +292,7 @@ For stricter supply-chain hygiene, pin the Action to a release commit SHA instea
         with:
           node-version: '22'
 
-      - run: npm install -g context-hound@2.3.4
+      - run: npm install -g context-hound@2.4.0
 
       - run: hound scan --format console,sarif,github-annotations --out results
 
@@ -532,7 +532,7 @@ ContextHound ships a [pre-commit](https://pre-commit.com) hook. Add it to your `
 ```yaml
 repos:
   - repo: https://github.com/IulianVOStrut/ContextHound
-    rev: v2.3.4
+    rev: v2.4.0
     hooks:
       - id: contexthound
         # optional: scan only changed files and fail on high-severity findings:
@@ -1062,14 +1062,14 @@ The benchmark scans two fixture directories:
 | `benchmarks/safe/` | 26 realistic benign files: README, changelog and security docs, a news dataset, a system prompt that quotes attacks in order to refuse them, standard chat and RAG code with delimiters, Python logging, PyTorch `model.eval()`, configs, and one careful AI service each in Python, Go, Java, Kotlin, C#, PHP and Ruby. Expect **0** findings |
 | `benchmarks/unsafe/` | 22 files with real vulnerabilities, each labelled with the rules that must fire |
 
-**Results on 2.3.4:**
+**Results on 2.4.0:**
 
 ```
-File-level FP rate:   0.0%   (0 / 19 safe files produced findings)
-Detection rate:      100.0%  (15/15 expected findings triggered)
+File-level FP rate:   0.0%   (0 / 26 safe files produced findings)
+Detection rate:      100.0%  (37/37 expected findings triggered)
 ```
 
-On the same corpus, the rules as they were before 2.1.0 produced findings in 10 of the 19 safe files (52.6%). As a real-world check, scanning [MetaGPT](https://github.com/geekan/MetaGPT) with default settings went from 192 findings (score 100) to 17 (score 70), most of them unsafe deserialisation, `shell=True` with a variable, and agent prompts.
+The rules as they were before 2.1.0 produced findings in 10 of the 19 safe files the benchmark had then (52.6%). As a real-world check, scanning [MetaGPT](https://github.com/geekan/MetaGPT) with default settings went from 192 findings (score 100) to 17 (score 70), most of them unsafe deserialisation, `shell=True` with a variable, and agent prompts.
 
 The benchmark exits with code 1 if any false positives or false negatives are found, making it suitable as a CI quality gate for rule changes. To add a fixture, drop a file into `benchmarks/safe/` or `benchmarks/unsafe/` and update `benchmarks/labels.json` with the expected findings.
 
