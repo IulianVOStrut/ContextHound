@@ -1,5 +1,6 @@
 import type { Rule, RuleMatch } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
+import { flowMatches } from './flow/index.js';
 import { maskSecrets, findSecretValue } from './secrets.js';
 // Re-exported for existing importers.
 export { maskSecrets, findSecretValue, isProviderToken, SECRET_PLACEHOLDER } from './secrets.js';
@@ -55,10 +56,13 @@ export const exfiltrationRules: Rule[] = [
     category: 'exfiltration',
     mitre: 'T1552',
     remediation: 'Remove all secret values from prompts. Use environment variables server-side; never embed credentials in prompt text.',
-    check(prompt: ExtractedPrompt): RuleMatch[] {
+    check(prompt: ExtractedPrompt, filePath: string): RuleMatch[] {
       // Prompt-text rule. In source code, `apiKey: process.env.X` is how a
-      // client is configured, not a secret in a prompt.
-      if (prompt.kind === 'code-block') return [];
+      // client is configured, not a secret in a prompt. There, only a secret
+      // that is followed into prompt text counts.
+      if (prompt.kind === 'code-block') {
+        return flowMatches(prompt, filePath, ['secret-to-prompt']).map(({ evidence, lineStart, lineEnd }) => ({ evidence, lineStart, lineEnd }));
+      }
       const results: RuleMatch[] = [];
       const fromCode = prompt.kind === 'object-field' || prompt.kind === 'chat-message';
       prompt.text.split('\n').forEach((line, i) => {
@@ -113,7 +117,10 @@ export const exfiltrationRules: Rule[] = [
       // Match internal IPs/URLs but not plain words like "Acme Corp."
       // corp. only matches as a DNS label (e.g. host.corp.example)
       const pattern = /(?:https?:\/\/(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)|(?:^|[/@])(?:internal|intranet)\.|(?<![a-zA-Z0-9-])[a-zA-Z0-9-]{1,63}\.corp\.[a-zA-Z]|\.internal(?:$|[/:#?]))/i;
-      return matchPattern(prompt, pattern);
+      // In source code, a server on the developer's own machine (Ollama, a test
+      // server) is configuration, not infrastructure told to a model.
+      const ownMachine = /https?:\/\/(?:localhost|127\.0\.0\.1)\b/gi;
+      return matchPattern(prompt, pattern).filter(m => prompt.kind !== 'code-block' || pattern.test(m.evidence.replace(ownMachine, '')));
     },
   },
   {

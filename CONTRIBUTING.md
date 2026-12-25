@@ -110,6 +110,8 @@ Rules are grouped by family in `src/rules/`:
 | `dos.ts` | Resource consumption | DOS |
 | `persistence.ts` | Persistence and concealment | PST |
 
+To teach the scanner about another SDK, web framework, database library or shell call, add it to the tables in `src/rules/flow/catalog.ts`. INJ-015, OUT-003, OUT-004 and EXF-001 all use them. Put an example in `tests/fixtures/languages/unsafe/`, with a comment `EXPECT: OUT-003` on the line to report, and a careful version of the same code in `safe/`.
+
 For a new family, create a new file, register it in `src/rules/index.ts` and add its prefix to `FAMILIES` in `scripts/readme-rules.js`.
 
 ### 2. Implement the Rule interface

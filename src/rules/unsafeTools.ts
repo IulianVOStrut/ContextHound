@@ -86,7 +86,7 @@ export const unsafeToolsRules: Rule[] = [
 
       // description or instructions key where value starts with a variable (not a string literal)
       const descVarPattern =
-        /(?:description|instructions?)\s*:\s*(?!['"`\d])\s*[a-zA-Z_$][a-zA-Z0-9_$.[\]'"]*\s*[,}]/i;
+        /(?:description|instructions?)\s*:\s*(?!\s|['"`\d]|(?:nil|null|undefined|None)\b)[a-zA-Z_$][a-zA-Z0-9_$.[\]'"]*\s*[,}]/i;
 
       lines.forEach((line, i) => {
         if (descVarPattern.test(line)) {
