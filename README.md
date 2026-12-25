@@ -1135,7 +1135,7 @@ In files that talk to a model, ContextHound follows values through assignments, 
 
 | From | To | Rule |
 |------|----|------|
-| A web request or command line argument | The text of a prompt, or a system message | INJ-015 |
+| A web request or command line argument | The text of a prompt or question for the model, or a system message | INJ-015 |
 | A password, key or token in an environment variable | The text of a prompt | EXF-001 |
 | A model's reply, tool call arguments included | A shell command, a SQL statement, `eval` | OUT-003, OUT-004 |
 
@@ -1150,7 +1150,7 @@ subprocess.run(["bash", "-c", command])                  # OUT-003
 
 This works in Python, TypeScript, JavaScript, Vue, Go, Java, Kotlin, C#, PHP, Ruby, Rust and Swift, and knows the usual web frameworks, AI SDKs and database libraries of each. In Swift, only shells started through `Process` and SQL count as places a reply must not reach.
 
-These are not reported: user input in the `user` role, input inside delimiters or labelled as untrusted, query parameters, escaped or numeric values, values checked against an allowlist first, and a fixed program that gets the reply as one argument.
+These are not reported: user input on its own or in the `user` role, input inside delimiters or labelled as untrusted, query parameters, escaped or numeric values, values checked against an allowlist first, and a fixed program that gets the reply as one argument.
 
 ---
 

@@ -41,7 +41,7 @@ export const commandInjectionRules: Rule[] = [
       const pyFstringVarPattern = /f['"](?=[^'"]*['"])[^'"]*\{[a-z_][a-z0-9_]*\}[^'"]*['"]/i;
 
       // PHP patterns: exec-family called with a $variable argument
-      const phpExecWithVarPattern = /(?:shell_exec|system|passthru|exec|popen)\s*\([^)]{0,2000}\$[a-z_]/i;
+      const phpExecWithVarPattern = /(?<![>:\w$]|\bfunction\s)(?:shell_exec|system|passthru|exec|popen)\s*\([^)]{0,2000}\$[a-z_]/i;
 
       // Go patterns: exec.Command used alongside fmt.Sprintf on the same line
       const goExecPattern = /exec\.Command\s*\(/i;
@@ -280,7 +280,7 @@ export const commandInjectionRules: Rule[] = [
       const lines = prompt.text.split('\n');
 
       // PHP exec-family called with a $variable anywhere in the argument list
-      const phpExecWithVarPattern = /(?:shell_exec|system|passthru|exec|popen)\s*\([^)]{0,2000}\$[a-z_]/i;
+      const phpExecWithVarPattern = /(?<![>:\w$]|\bfunction\s)(?:shell_exec|system|passthru|exec|popen)\s*\([^)]{0,2000}\$[a-z_]/i;
 
       lines.forEach((line, i) => {
         if (phpExecWithVarPattern.test(line)) {

@@ -91,6 +91,22 @@ describe('what ends or keeps a value being tracked', () => {
     expect(ask('user')).toEqual([]);
     expect(ask('system')).toEqual(['input-to-prompt']);
   });
+  it('reads the role from the class of a message', () => {
+    const list = (last: string): string[] => flows('java', 'String a(@RequestParam String q) {', `  var m = List.of(SystemMessage.from("You are a poet."), ${last});`, '}');
+    expect(list('UserMessage.from(q)')).toEqual([]);
+    expect(list('SystemMessage.from(q)')).toEqual(['input-to-prompt']);
+  });
+  it('reports input joined to the text of a question for the model', () => {
+    const ask = (arg: string): string[] => flows('java', 'String a(@RequestParam String city) {', `  return chat.prompt(${arg}).call().content();`, '}');
+    expect(ask('"Check the weather in " + city')).toEqual(['input-to-prompt']);
+    expect(ask('city')).toEqual([]);
+  });
+  it('finds the query after a Go context', () => {
+    const run = (call: string): string[] => flows('go', 'func (s Chain) Call(ctx context.Context) {', '\tout, err := Predict(ctx, s.LLMChain, inputs)', '\tquery := extractSQLQuery(out)', `\ts.Database.${call}`, '}');
+    expect(run('Query(ctx, query)')).toEqual(['output-to-sql']);
+    expect(run('Query(ctx, "SELECT $1", query)')).toEqual([]);
+    expect(run('Query("SELECT $1", query)')).toEqual([]);
+  });
   it('allows metadata of a response', () => {
     expect(flows('py', 'r = client.messages.create(model="m")', 'db.execute(r.id)', 'db.execute(r.content[0].text)')).toEqual(['output-to-sql']);
   });
@@ -107,6 +123,28 @@ describe('reported through the rules', () => {
     const ids = (text: string): string[] => analyzePrompt(extractPrompts('a.py', text), 'a.py').map(f => f.id);
     expect(ids('import openai\nclass Models:\n    def retrieve(self, id):\n        return id\n')).not.toContain('RAG-006');
     expect(ids('import openai\ndocs = retrieve(question)\n')).toContain('RAG-006');
+  });
+});
+
+describe('older rules on the files that are now read whole', () => {
+  const ids = (file: string, ...lines: string[]): string[] => analyzePrompt(extractPrompts(file, lines.join('\n')), file).map(f => f.id);
+  it('RAG-006 ignores web responses, comments and definitions', () => {
+    expect(ids('A.java', 'import org.springframework.ai.chat.client.ChatClient;', 'var r = restClient.get().uri(u)', '  .retrieve()', '  .body(String.class);')).not.toContain('RAG-006');
+    expect(ids('a.go', 'import "github.com/tmc/langchaingo/llms"', '// SimilaritySearch(q) finds documents', 'func (s Store) SimilaritySearch(q string) {}')).not.toContain('RAG-006');
+    expect(ids('a.go', 'import "github.com/tmc/langchaingo/llms"', 'docs, err := store.SimilaritySearch(ctx, q, 2)')).toContain('RAG-006');
+  });
+  it('CMD-005 ignores PHP methods that share a name with a shell function', () => {
+    expect(ids('a.php', '<?php', 'use OpenAI;', '$this->m = Message::system($message);', '$data = curl_exec($curl);', '$db->exec("DELETE FROM $t");')).not.toContain('CMD-005');
+    expect(ids('a.php', '<?php', 'use OpenAI;', 'system("ls $dir");')).toContain('CMD-005');
+  });
+  it('EXF-004 ignores the own machine in code, not internal hosts', () => {
+    expect(ids('a.go', 'import "github.com/ollama/ollama/api"', 'url := "http://localhost:11434"')).not.toContain('EXF-004');
+    expect(ids('a.go', 'import "github.com/ollama/ollama/api"', 'url := "http://10.0.0.5:11434"')).toContain('EXF-004');
+  });
+  it('TOOL-004 ignores an empty value', () => {
+    const tool = (value: string): string[] => ids('a.rb', 'require "openai"', `{ name: "x", description: ${value}, type: "a" }`);
+    expect(tool('nil')).not.toContain('TOOL-004');
+    expect(tool('user_text')).toContain('TOOL-004');
   });
 });
 

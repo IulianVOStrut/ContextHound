@@ -43,7 +43,7 @@ export const MODEL_CALL_NAME = new Set([
   'createchatcompletion', 'createcompletion', 'createmessages', 'createmessage', 'new', 'generatefromsingleprompt', 'call', 'stream', 'send_message', 'sendmessage',
   'completechat', 'completechatasync', 'completechatstreaming', 'completechatstreamingasync', 'getchatcompletions', 'getchatcompletionsasync',
   'getresponseasync', 'completeasync', 'invokepromptasync', 'getchatmessagecontentasync', 'getchatmessagecontentsasync', 'getclaudemessageasync',
-  'messages', 'completions', 'ask', 'chats', 'converse', 'invoke_model', 'chatcompletion', 'prompt', 'run_sync',
+  'messages', 'completions', 'ask', 'chats', 'run', 'converse', 'invoke_model', 'chatcompletion', 'prompt', 'run_sync',
 ]);
 
 const MODEL_OBJECT = String.raw`(?:\w{0,30}(?:llm|model|chain|chat|gpt|claude|openai|anthropic|ollama|gemini|mistral|assistant|agent|bedrock)\w{0,30}|LLM)`;
@@ -57,6 +57,8 @@ export const MODEL_CALL = new RegExp([
   String.raw`\.\s*(?:CompleteChat\w{0,20}|GetChatCompletions(?:Async)?|InvokePromptAsync|GetChatMessageContents?Async|GetClaudeMessageAsync)`,
   String.raw`\b(?:generate_content(?:_async)?|generateContent|GenerateContent(?:Async)?|GenerateFromSinglePrompt|generateText|streamText|generateObject|invoke_model|converse|acompletion)`,
   String.raw`\b(?:litellm|ollama)\s*(?:\.|::)\s*(?:completion|chat|generate)`,
+  // LangChainGo
+  String.raw`\bchains\s*\.\s*(?:Run|Call|Predict)`, String.raw`(?<![.\w])Predict`,
   // Generic verbs only count on something named like a model.
   String.raw`\b${MODEL_OBJECT}\s*(?:\.|->)\s*(?:invoke|ainvoke|predict|apredict|generate|complete|acomplete|call|chat|stream|send_message|sendMessage|ask|prompt|GetResponseAsync|CompleteAsync|run_sync)`,
   // ruby-openai, anthropic (Ruby) and MacPaw/OpenAI (Swift)
@@ -75,7 +77,7 @@ export const SYSTEM_PROMPT_VARIABLE = /system_?(?:prompt|message|msg|instruction
 
 /** Calls that hand a value back unchanged or only reshape it. */
 export const PASSES_THROUGH =
-  /^(?:str|string|tostring|to_string|to_s|to_str|to_owned|into|as_str|as_ref|strip|lstrip|rstrip|trim\w*|chomp|lower\w*|upper\w*|tolower\w*|toupper\w*|downcase|upcase|replace\w*|sub|gsub|regsub|substring|substr|slice|split|join|concat|format\w*|sprintf|f|text|content|body|get|gettext|getstring|getcontent|dig|fetch|value|valueof|first|last|at|unwrap\w*|expect|clone|cloned|ok|some|from|await|loads|parse|parseobject|json|json_decode|jsonparse|decode|deserialize|readvalue|dedent|indent|list|array|tuple|message|extract\w*|clean\w*|remove\w*|strip\w*|get_?\w{0,20}(?:content|text|code|sql|command|query|response)\w{0,20}|shlex\.split|print_r|nl2br|stripslashes|asstring|listof|arrayof|aslist|orelse|getorelse|tolist|to_vec|bytes|\[\]byte|text_type|fromjson|raw|textof)$/;
+  /^(?:str|string|tostring|to_string|to_s|to_str|to_owned|into|as_str|as_ref|strip|lstrip|rstrip|trim\w*|chomp|lower\w*|upper\w*|tolower\w*|toupper\w*|downcase|upcase|replace\w*|sub|gsub|regsub|substring|substr|slice|split|join|concat|format\w*|sprintf|f|text|content|body|get|gettext|getstring|getcontent|dig|fetch|value|valueof|first|last|at|unwrap\w*|expect|clone|cloned|ok|some|from|await|loads|parse|parseobject|json|json_decode|jsonparse|decode|deserialize|readvalue|dedent|indent|list|array|tuple|message|extract\w*|clean\w*|remove\w*|strip\w*|get_?\w{0,20}(?:content|text|code|sql|command|query|response)\w{0,20}|shlex\.split|print_r|nl2br|stripslashes|asstring|of|listof|arrayof|aslist|orelse|getorelse|tolist|to_vec|bytes|\[\]byte|text_type|fromjson|raw|textof)$/;
 
 /** Calls that make a value safe to use, whatever they are given. */
 export const SANITISES = /saniti[sz]|escape|quote|valid|allow_?list|whitelist|encodeuri|htmlspecialchars|html_?entities|intval|parse_?int|parse_?float|redact|mask|hash|sha\d|md5|bcrypt|encrypt/i;

@@ -117,7 +117,10 @@ export const exfiltrationRules: Rule[] = [
       // Match internal IPs/URLs but not plain words like "Acme Corp."
       // corp. only matches as a DNS label (e.g. host.corp.example)
       const pattern = /(?:https?:\/\/(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)|(?:^|[/@])(?:internal|intranet)\.|(?<![a-zA-Z0-9-])[a-zA-Z0-9-]{1,63}\.corp\.[a-zA-Z]|\.internal(?:$|[/:#?]))/i;
-      return matchPattern(prompt, pattern);
+      // In source code, a server on the developer's own machine (Ollama, a test
+      // server) is configuration, not infrastructure told to a model.
+      const ownMachine = /https?:\/\/(?:localhost|127\.0\.0\.1)\b/gi;
+      return matchPattern(prompt, pattern).filter(m => prompt.kind !== 'code-block' || pattern.test(m.evidence.replace(ownMachine, '')));
     },
   },
   {

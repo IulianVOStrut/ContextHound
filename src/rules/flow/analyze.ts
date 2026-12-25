@@ -68,8 +68,12 @@ const COMPARISON = /[=!]==?(?!=)|\bis\s+(?:not\s+)?None\b|\bnot\s+in\b/;
 const TOKEN = /[A-Za-z_$@][\w$]*|\d[\w.]*|[()[\]{},]/g;
 const MEMBER = /\s{0,40}(?:\?\.|!\.|\.|->|&\.)\s{0,40}([A-Za-z_]\w*)|\s{0,4}\[[^[\]]{0,80}\]/y;
 const ROLE = /^\s{0,80}["'`]?role["'`]?\s{0,8}(?:=>|[:=])\s{0,8}["'`]?((?:\w{1,40}\s{0,2}\.\s{0,2}){0,4}\w{1,60})/i;
-const KEYWORDS = new Set(['this', 'self', 'await', 'async', 'new', 'return', 'if', 'else', 'in', 'of', 'not', 'and', 'or', 'true', 'false', 'null', 'None', 'nil']);
+const KEYWORDS = new Set(['this', 'self', 'await', 'async', 'new', 'return', 'if', 'else', 'in', 'not', 'and', 'or', 'true', 'false', 'null', 'None', 'nil']);
 const PROMPT_FLOWS = [[INPUT, 'input-to-prompt'], [SECRET, 'secret-to-prompt']] as const;
+/** `UserMessage.from(x)`: the class names the role. */
+const MESSAGE_FACTORY = /^(?:from|of|create|text|builder)$/;
+const LISTS = /^(?:of|listof|arrayof|aslist|list|array|tuple)$/;
+const GO_CONTEXT = /^\s*(?:\w{0,30}ctx|\w{0,30}[cC]ontext|(?:\w{1,30}\.){1,3}Context\(\)|context\.\w{1,20}\(\))\s*,/;
 const MAX_LEAD = 400;
 /** Enough for the longest model call that is matched by name. */
 const MAX_MODEL_LEAD = 120;
@@ -562,14 +566,21 @@ class Analysis {
     const callee = f.callee.toLowerCase();
     const isCall = f.bracket === '(' && callee !== '';
     let role = f.role;
-    if (isCall && USER_MESSAGE_CALL.test(f.callee)) role = 'user';
-    if (isCall && SYSTEM_MESSAGE_CALL.test(f.callee) && !this.runsCommand(f)) role = 'system';
+    if (isCall) {
+      // `UserMessage.from(x)` says so in the class, `new UserMessage(x)` in the call.
+      const name = MESSAGE_FACTORY.test(callee) ? /(\w{1,40})\s*(?:\.|::)\s*\w+\s*$/.exec(this.lead(f, 80))?.[1] ?? '' : f.callee;
+      if (USER_MESSAGE_CALL.test(name)) role = 'user';
+      if (SYSTEM_MESSAGE_CALL.test(name) && !this.runsCommand(f)) role = 'system';
+    }
+    const known = isCall && this.modelFunctions.has(f.callee) && this.ownCall(f.calleeStart);
+    const asksModel = known || (isCall && MODEL_CALL_NAME.has(callee) &&
+      (MODEL_CALL.test(this.lead(f, MAX_MODEL_LEAD)) || (callee === 'call' && FLUENT_MODEL_CALL.test(this.lead(f)))));
 
     // Flows into prompt text move outwards until something settles them.
     if (!(isCall && MESSAGE_CALL.test(f.callee)) && f.callee !== '[]') {
       for (const p of f.pending) {
         if (role === 'user' && p.type === 'input-to-prompt') continue;
-        if (parent.pending.length < MAX_PENDING) parent.pending.push(role === 'system' ? { ...p, certain: true } : p);
+        if (parent.pending.length < MAX_PENDING) parent.pending.push(role === 'system' || (asksModel && p.worded) ? { ...p, certain: true } : p);
       }
     }
     if (f.callee === '[]') return; // an index: ALLOWED[choice] is a lookup
@@ -598,18 +609,16 @@ class Analysis {
       return;
     }
 
-    const known = this.modelFunctions.has(f.callee) && this.ownCall(f.calleeStart);
-    if (known || MODEL_CALL_NAME.has(callee)) {
-      if (known || MODEL_CALL.test(this.lead(f, MAX_MODEL_LEAD)) || (callee === 'call' && FLUENT_MODEL_CALL.test(this.lead(f)))) {
-        mark(parent.segment, OUTPUT, f.callee, f.calleeStart);
-        return;
-      }
+    if (asksModel) {
+      mark(parent.segment, OUTPUT, f.callee, f.calleeStart);
+      return;
     }
     if ((bits & OUTPUT) !== 0 && this.report && SINK_NAME.test(f.callee)) this.callSink(f);
     if (SANITISES.test(f.callee)) return;
     if (PASSES_THROUGH.test(callee) || APPENDS.test(callee)) {
-      pass(TRACKED);
-      if (prompt) parent.segment.prompt = true;
+      pass(role === 'user' ? TRACKED & ~INPUT : TRACKED);
+      // A list of messages is not one text: `List.of(SystemMessage.from(..), ..)`
+      if (prompt && !(f.segments.length > 1 && LISTS.test(callee))) parent.segment.prompt = true;
     }
   }
 
@@ -634,7 +643,9 @@ class Analysis {
     const lead = this.lead(f);
     for (const sink of SINKS[this.lang]) {
       if (!sink.call.test(lead)) continue;
-      const args = sink.args ? sink.args.map(i => f.segments[i]).filter(Boolean) : f.segments;
+      // Go: `conn.Query(ctx, sql)`
+      const skip = this.lang === 'go' && sink.kind === 'sql' && sink.args?.[0] === 0 && GO_CONTEXT.test(this.source.code.slice(f.start, f.start + 80)) ? 1 : 0;
+      const args = sink.args ? sink.args.map(i => f.segments[i + skip]).filter(Boolean) : f.segments;
       const hit = args.find(a => (a.bits & OUTPUT) !== 0);
       if (!hit) return;
       if (sink.program) {

@@ -29,8 +29,15 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ### Changed
 
-- RAG-005 and RAG-006 no longer report the definition of a function named
-  `retrieve`, only calls.
+- Fewer false alarms from older rules, found by scanning six open source AI
+  projects:
+  - RAG-005 and RAG-006 report calls only, not definitions, comments or Spring's
+    `.retrieve()`, which reads a web response.
+  - CMD-001 and CMD-005 no longer take PHP methods such as `Message::system()` or
+    `$db->exec()`, or `curl_exec()`, for shell commands.
+  - EXF-004 no longer reports `localhost` addresses in source code, such as the
+    default Ollama address. Prompt text and other internal hosts still count.
+  - TOOL-004 no longer reports an empty (`nil`, `null`) description.
 - OUT-003 no longer reports `` sql`...` `` templates, and INJ-015 no longer
   reports error and log messages.
 - `context-hound/rules` and `context-hound/runtime` no longer load any Node
