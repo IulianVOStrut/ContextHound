@@ -6,7 +6,7 @@
 [![npm](https://img.shields.io/npm/v/context-hound)](https://www.npmjs.com/package/context-hound)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/IulianVOStrut/ContextHound/badge)](https://scorecard.dev/viewer/?uri=github.com/IulianVOStrut/ContextHound)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20.19-brightgreen)](https://nodejs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)](https://www.typescriptlang.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.1-blue)](https://www.typescriptlang.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---

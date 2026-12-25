@@ -8,6 +8,7 @@ module.exports = {
     '^.+\\.tsx?$': ['ts-jest', {
       tsconfig: {
         rootDir: '.',
+        types: ['node', 'jest'],
       }
     }]
   },
