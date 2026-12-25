@@ -10,7 +10,7 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 ## Prerequisites
 
-- Node.js 20 or higher
+- Node.js 20.19 or higher
 - npm 10 or higher
 
 ---
@@ -42,7 +42,25 @@ npm test
 npm run test:watch
 ```
 
-All 89 tests must pass before submitting a pull request.
+All tests must pass before you submit a pull request.
+
+Before you push, run the other checks CI runs too:
+
+```bash
+npm run lint        # ESLint, no warnings allowed
+npm run benchmark   # false positives and detection on labelled files
+```
+
+---
+
+## Requirements for Changes
+
+- **Tests are required.** Every major new feature must come with automated tests in the same pull request, and bug fixes should come with a test that fails without the fix. This applies to all code, not only rules.
+- **Code style.** The source is TypeScript in strict mode. `npm run lint` must report no errors or warnings.
+- **No network calls.** The scanner works offline and must stay that way. Open an issue before adding a runtime dependency.
+- **Scanned files are untrusted.** Code that reads them must not run anything from them, and must escape file names and evidence in reports.
+- **Regular expressions must run in linear time.** Avoid patterns that rescan the same text, such as two unbounded repeats in a row. `tests/redos.test.ts` runs every rule on hostile input.
+- **Documentation.** Update the README when behaviour, options or output change.
 
 ---
 
@@ -51,18 +69,18 @@ All 89 tests must pass before submitting a pull request.
 ```
 src/
 ├── cli.ts              # CLI entry point
-├── types.ts            # Shared types
-├── config/             # Config loading and defaults
-├── scanner/            # File discovery and prompt extraction
-├── rules/              # Security rules (one file per category)
-├── scoring/            # Risk score calculation
-└── report/             # Output formatters (console, JSON, SARIF)
-tests/
-├── fixtures/           # Sample files used as test inputs
-├── rules.test.ts       # Unit tests for all rules
-├── scoring.test.ts     # Unit tests for scoring
-└── scanner.test.ts     # Integration tests
+├── index.ts            # Library entry point
+├── config/             # Config loading, validation, policies and presets
+├── scanner/            # File discovery, prompt extraction, cache and suppressions
+├── rules/              # Security rules (one file per family) and their mappings
+├── runtime/            # Runtime guard and SIEM events
+├── scoring/            # Risk score and gates
+└── report/             # Output formatters
+tests/                  # Jest suites, with sample files in fixtures/
+benchmarks/             # Labelled safe and unsafe files
 ```
+
+The [README](README.md#project-structure) describes the individual files.
 
 ---
 
@@ -70,17 +88,28 @@ tests/
 
 ### 1. Choose the right file
 
-Rules are grouped by category in `src/rules/`:
+Rules are grouped by family in `src/rules/`:
 
-| File | Category | ID prefix |
-|------|----------|-----------|
-| `injection.ts` | Prompt injection | INJ |
-| `exfiltration.ts` | Data/secret leakage | EXF |
+| File | Family | ID prefix |
+|------|--------|-----------|
+| `injection.ts`, `taint.ts` | Prompt injection | INJ |
+| `exfiltration.ts` | Data and secret leakage | EXF |
 | `jailbreak.ts` | Jailbreak phrases | JBK |
-| `unsafeTools.ts` | Unsafe agentic tool use | TOOL |
-| `commandInjection.ts` | Shell command injection | CMD |
+| `unsafeTools.ts` | Unsafe tool use | TOOL |
+| `commandInjection.ts` | Command injection | CMD |
+| `rag.ts` | RAG poisoning | RAG |
+| `encoding.ts` | Encoding and hidden content | ENC |
+| `outputHandling.ts` | Output handling | OUT |
+| `multimodal.ts` | Multimodal | VIS |
+| `skills.ts` | Agent skills | SKL |
+| `agentic.ts` | Agentic | AGT |
+| `mcp.ts`, `agentConfig.ts` | Model Context Protocol | MCP |
+| `agentConfig.ts` | Agent configuration | CFG |
+| `supplyChain.ts` | Supply chain | SCH |
+| `dos.ts` | Resource consumption | DOS |
+| `persistence.ts` | Persistence and concealment | PST |
 
-If the new rule belongs to a new category, create a new file and register it in `src/rules/index.ts`.
+For a new family, create a new file, register it in `src/rules/index.ts` and add its prefix to `FAMILIES` in `scripts/readme-rules.js`.
 
 ### 2. Implement the Rule interface
 
@@ -89,7 +118,7 @@ import type { Rule, RuleMatch } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 
 export const myNewRule: Rule = {
-  id: 'INJ-005',                   // next ID in category
+  id: 'INJ-NNN',                   // next free ID in the family
   title: 'Short description',
   severity: 'high',                // low | medium | high | critical
   confidence: 'medium',            // low | medium | high
@@ -114,26 +143,31 @@ export const myNewRule: Rule = {
 
 Risk points are calculated automatically from `severity` and `confidence` using fixed weights; you do not need to set them manually.
 
-### 3. Register the rule
+### 3. Register and map the rule
 
-Open `src/rules/index.ts` and add your rule to the appropriate export array:
+Add the rule to the array its file exports:
 
 ```typescript
-import { myNewRule } from './injection.js';
-
 export const injectionRules: Rule[] = [
   // ... existing rules ...
   myNewRule,
 ];
 ```
 
+Then map its ID to:
+
+- OWASP categories, in `src/rules/owasp.ts`
+- CWE IDs and, for rules about LLMs, MITRE ATLAS techniques, in `src/rules/taxonomy.ts`
+
+Tests fail for a rule without these mappings.
+
 ### 4. Write tests
 
 Add at least one positive case (should trigger) and one negative case (should not trigger) to `tests/rules.test.ts`:
 
 ```typescript
-describe('INJ-005', () => {
-  const rule = injectionRules.find(r => r.id === 'INJ-005')!;
+describe('INJ-NNN', () => {
+  const rule = injectionRules.find(r => r.id === 'INJ-NNN')!;
 
   it('flags the vulnerable pattern', () => {
     const prompt = makePrompt('your vulnerable example here');
@@ -147,7 +181,17 @@ describe('INJ-005', () => {
 });
 ```
 
-Run `npm test` to confirm all tests pass.
+Also add a file to `benchmarks/unsafe/` that the rule must flag, and list it in `benchmarks/labels.json`.
+
+### 5. Update the README tables
+
+```bash
+npm run docs
+```
+
+This rebuilds the rule tables from the code. A test fails if they are out of date.
+
+Finish with `npm run lint`, `npm test` and `npm run benchmark`.
 
 ---
 
@@ -173,7 +217,7 @@ Common types:
 Examples:
 
 ```
-feat: add INJ-005 rule for multipart boundary bypass
+feat: add INJ-NNN rule for multipart boundary bypass
 fix: CMD-003 false negative when path is derived via map()
 docs: add remediation guidance for EXF-002
 chore: upgrade fast-glob to 3.3.3
@@ -185,10 +229,10 @@ chore: upgrade fast-glob to 3.3.3
 
 1. Fork the repository and create a branch from `main`.
 2. Make your changes; keep commits focused and atomic.
-3. Run `npm test` and confirm all tests pass.
-4. Run `npm run build` and confirm it compiles without errors.
+3. Add tests for what you changed (see [Requirements for Changes](#requirements-for-changes)).
+4. Run `npm run build`, `npm run lint`, `npm test` and `npm run benchmark`, and confirm they all pass.
 5. Open a pull request against `main` with a clear description of what changed and why.
-6. The CI workflow will run tests and the hound scanner automatically; fix any failures before requesting review.
+6. CI runs the tests, lint, benchmark, CodeQL and the ContextHound scan automatically; fix any failures before requesting review.
 
 For significant changes (new rule categories, changes to scoring, CLI behaviour), open an issue first to discuss the approach.
 
