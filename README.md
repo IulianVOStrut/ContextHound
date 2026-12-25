@@ -1063,7 +1063,7 @@ npm run benchmark -- --report bench-report.json
 
 ## Browser Extension
 
-The ContextHound browser extension brings real-time prompt injection detection to Chrome and Firefox. It uses the same rule engine as the CLI, compiled and bundled locally, with no network requests and no backend.
+The ContextHound browser extension brings real-time prompt injection detection to Chrome and Firefox. It uses the same rule engine as the CLI, compiled and bundled locally, with no network requests and no backend. Each part runs the rules that suit it, so chat text is checked with fewer rules than code or API requests.
 
 > **Status:** the extension is live for Chrome ([install from the Chrome Web Store](https://chromewebstore.google.com/detail/contexthound/hpjmecedhjionbalaaacpcgmkphppaod)) and Firefox ([install from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/contexthound/)). Source available at [github.com/IulianVOStrut/ContextHound-Extensions](https://github.com/IulianVOStrut/ContextHound-Extensions).
 
@@ -1073,17 +1073,19 @@ The ContextHound browser extension brings real-time prompt injection detection t
 A lightweight indicator appears next to any AI chat input on any website. As you type, the extension scans the text with the ContextHound rule engine and shows a risk score and findings in a dropdown panel, without leaving the page.
 
 **DevTools panel**
-Open browser DevTools and select the ContextHound tab to monitor live LLM API traffic. The extension intercepts outbound requests to OpenAI, Anthropic, Google Gemini, Mistral, Groq, Cohere, DeepSeek, and other services, scanning both the request body and response for injection content. A toolbar badge reflects the highest risk score seen in the current session.
+Open browser DevTools and select the ContextHound tab to monitor live LLM API traffic. The extension intercepts outbound requests to OpenAI, Anthropic, Google Gemini, Mistral, Groq, Cohere, DeepSeek, and other services, scanning the messages in each request, and responses that are not streamed, for injection content. A toolbar badge shows the risk score of the latest scan.
 
 **Popup scanner**
 Click the toolbar icon to paste and scan any text manually. Useful for reviewing a prompt or system instruction received from a third party before using it.
 
 ### How the browser extension captures request bodies
 
-Chrome and Firefox's DevTools HAR API (`onRequestFinished`) does not reliably include request body bytes for streaming/SSE responses, which most AI chat services use. The extension solves this with a two-layer approach:
+Chrome and Firefox's DevTools HAR API (`onRequestFinished`) does not reliably include request body bytes for streaming/SSE responses, which most AI chat services use. The extension solves this in two steps:
 
-1. `chrome.webRequest.onBeforeRequest` intercepts raw request bytes in the service worker before the request is sent, caches them briefly in `chrome.storage.session` (TTL: 5 minutes).
-2. When `onRequestFinished` fires and `postData` is absent, the DevTools page fetches the cached body from the service worker via a `POP_BODY_CACHE` message.
+1. While DevTools is open for a tab, the background script reads each LLM request body with `chrome.webRequest.onBeforeRequest` and passes it straight to the DevTools page.
+2. The DevTools page keeps the body in memory until the request finishes, and at the latest until DevTools is closed. It uses the body when `onRequestFinished` reports a request without one.
+
+Request bodies are never written to storage. Only scan results are, with secrets masked, until the browser closes.
 
 ### Privacy
 
