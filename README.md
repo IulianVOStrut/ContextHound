@@ -5,6 +5,7 @@
 [![CI](https://github.com/IulianVOStrut/ContextHound/actions/workflows/context-hound.yml/badge.svg)](https://github.com/IulianVOStrut/ContextHound/actions/workflows/context-hound.yml)
 [![npm](https://img.shields.io/npm/v/context-hound)](https://www.npmjs.com/package/context-hound)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/IulianVOStrut/ContextHound/badge)](https://scorecard.dev/viewer/?uri=github.com/IulianVOStrut/ContextHound)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18712/badge)](https://www.bestpractices.dev/projects/18712)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20.19-brightgreen)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.1-blue)](https://www.typescriptlang.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -1128,10 +1129,12 @@ The extension collects no user data. All scanning is local. See the [privacy pol
 Contributions are welcome. To add a new rule:
 
 1. Add it to the appropriate file in `src/rules/` (or create a new one for a new family)
-2. Register it in `src/rules/index.ts` and map it to OWASP categories in `src/rules/owasp.ts`
+2. Add it to the array that file exports (register a new family in `src/rules/index.ts`), then map it to OWASP categories in `src/rules/owasp.ts` and to CWE and MITRE ATLAS IDs in `src/rules/taxonomy.ts`
 3. Add at least one positive and one negative test case in `tests/rules.test.ts`, and a labelled fixture in `benchmarks/unsafe/`
 4. Run `npm run docs` to regenerate the rule tables in this README
 5. Run `npm run lint`, `npm test` and `npm run benchmark`
+
+Every major new feature needs automated tests, not only rules. See [CONTRIBUTING.md](CONTRIBUTING.md) for all requirements.
 
 ---
 
