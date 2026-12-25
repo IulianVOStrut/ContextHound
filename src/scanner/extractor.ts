@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { getLLMTrigger } from './languages.js';
+import { usesLLM } from './languages.js';
 import { normalise } from './normalise.js';
 
 export { normalise };
@@ -356,10 +356,9 @@ function extractFromCode(content: string, _filePath: string): ExtractedPrompt[] 
       kind: 'code-block',
     });
   } else {
-    // For non-JS/TS languages, check if the file imports an LLM library and
-    // emit the whole file as a code-block so that language-agnostic rules fire.
-    const langTrigger = getLLMTrigger(path.extname(_filePath).toLowerCase());
-    if (langTrigger && langTrigger.test(content)) {
+    // Otherwise a file that imports or calls a model is emitted whole, so that
+    // language-agnostic rules and the value tracker can read it.
+    if (usesLLM(path.extname(_filePath).toLowerCase(), content)) {
       results.push({
         text: content,
         lineStart: 1,

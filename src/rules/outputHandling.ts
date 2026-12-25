@@ -2,6 +2,7 @@ import { extname } from './filePath.js';
 import type { Rule, RuleMatch } from './types.js';
 import { LLM_CONTEXT } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
+import { flowMatches } from './flow/index.js';
 import { markdownAndHtmlUrls } from '../scanner/markdown.js';
 
 // ── Code-execution sinks fed with model output (OUT-003, OUT-004) ────────────
@@ -25,11 +26,18 @@ function sinkArgumentLines(prompt: ExtractedPrompt, sink: RegExp): RuleMatch[] {
     const m = sink.exec(line);
     if (!m) return;
     const argument = line.slice(m.index + m[0].length);
+    if (/^\s*(?:\w{1,20}\.)?sql`/.test(argument)) return; // sql`...` sends its values as parameters
     if (LLM_OUTPUT_ARG.test(argument)) {
       results.push({ evidence: trimmed, lineStart: prompt.lineStart + i, lineEnd: prompt.lineStart + i });
     }
   });
   return results;
+}
+
+/** Lines found by argument name, plus those where the value tracker saw model output arrive. */
+function withFlows(byName: RuleMatch[], flows: RuleMatch[]): RuleMatch[] {
+  const seen = new Set(byName.map(m => m.lineStart));
+  return [...byName, ...flows.filter(m => !seen.has(m.lineStart)).map(({ evidence, lineStart, lineEnd }) => ({ evidence, lineStart, lineEnd }))];
 }
 
 // ── OUT-006 helpers ──────────────────────────────────────────────────────────
@@ -148,13 +156,16 @@ export const outputHandlingRules: Rule[] = [
     category: 'injection',
     remediation:
       'Never execute LLM output as code or SQL. Parse the response into a strict schema first, then use parameterised queries or a dedicated command parser. Treat all model output as untrusted user input.',
-    check(prompt: ExtractedPrompt): RuleMatch[] {
+    check(prompt: ExtractedPrompt, filePath: string): RuleMatch[] {
       if (prompt.kind !== 'code-block') return [];
 
-      return sinkArgumentLines(
+      const byName = sinkArgumentLines(
         prompt,
         /(?<![.\w$])(?:eval|exec|execSync|execFile)\s*\(|\bnew\s+Function\s*\(|\b(?:child_process|cp)\s*\.\s*(?:exec|execSync|execFile)\s*\(|\b(?:db|connection|pool|client|knex|sequelize)\s*(?:\??\.)\s*(?:query|execute|run|raw)\s*\(/i,
       );
+      // Python eval() and exec() are OUT-004.
+      const python = extname(filePath).toLowerCase() === '.py';
+      return withFlows(byName, flowMatches(prompt, filePath, python ? ['output-to-shell', 'output-to-sql'] : ['output-to-shell', 'output-to-sql', 'output-to-code']));
     },
   },
   {
@@ -215,7 +226,7 @@ export const outputHandlingRules: Rule[] = [
       const ext = extname(filePath).toLowerCase();
       if (ext !== '.py') return [];
 
-      return sinkArgumentLines(prompt, /(?<![.\w$])(?:eval|exec)\s*\(/);
+      return withFlows(sinkArgumentLines(prompt, /(?<![.\w$])(?:eval|exec)\s*\(/), flowMatches(prompt, filePath, ['output-to-code']));
     },
   },
   {

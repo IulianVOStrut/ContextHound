@@ -65,7 +65,7 @@ It fits into your existing workflow as a CLI command, an `npm` script, a pre-com
 | **9 output formats** | Console, JSON, SARIF, GitHub Annotations, Markdown, JSONL streaming, interactive HTML, CSV and JUnit XML |
 | **GitHub Action included** | Fails CI on risky changes, uploads SARIF to Code Scanning and can keep a summary comment on the pull request |
 | **Autofix** | `hound fix` previews and removes hidden Unicode characters (ENC-002 to ENC-005) |
-| **Multi-language scanning** | Detects LLM API usage in Python, Go, Rust, Java, C#, PHP, Ruby, Swift, Kotlin, Vue and Bash, not just TypeScript and JavaScript |
+| **Ten programming languages** | Follows values through Python, TypeScript/JavaScript (and Vue), Go, Java, Kotlin, C#, PHP, Ruby, Rust and Swift code: [what it catches](#what-it-follows-in-source-code) |
 | **Rule filtering** | `excludeRules`/`includeRules` with prefix-glob syntax (`CMD-*`); `minConfidence` filter |
 | **Incremental cache** | `.hound-cache.json` skips unchanged files on re-runs; `--no-cache` to disable |
 | **Respects `.gitignore`** | Files git ignores are skipped; `.houndignore` adds exclusions in the same syntax |
@@ -1030,6 +1030,7 @@ src/
 │   ├── secrets.ts          # Secret detection and masking
 │   ├── mitigation.ts       # Mitigation presence detection
 │   ├── taint.ts            # INJ-015 taint analysis
+│   ├── flow/               # Follows values through source code, per language
 │   └── *.ts                # One file per rule family (injection.ts, mcp.ts, persistence.ts, ...)
 ├── runtime/                # createGuard(): inspection of live messages and model output; telemetry.ts for ECS/OCSF events
 ├── scoring/                # Risk score, gates and rule filtering
@@ -1058,8 +1059,8 @@ The benchmark scans two fixture directories:
 
 | Directory | Purpose |
 |-----------|---------|
-| `benchmarks/safe/` | 19 realistic benign files: README, changelog and security docs, a news dataset, a system prompt that quotes attacks in order to refuse them, standard chat and RAG code with delimiters, Python logging, PyTorch `model.eval()`, configs. Expect **0** findings |
-| `benchmarks/unsafe/` | 15 files with real vulnerabilities, each labelled with the rule that must fire |
+| `benchmarks/safe/` | 26 realistic benign files: README, changelog and security docs, a news dataset, a system prompt that quotes attacks in order to refuse them, standard chat and RAG code with delimiters, Python logging, PyTorch `model.eval()`, configs, and one careful AI service each in Python, Go, Java, Kotlin, C#, PHP and Ruby. Expect **0** findings |
+| `benchmarks/unsafe/` | 22 files with real vulnerabilities, each labelled with the rules that must fire |
 
 **Results on 2.3.4:**
 
@@ -1128,6 +1129,29 @@ Request bodies are never written to storage. Only scan results are, with secrets
 
 The extension collects no user data. All scanning is local. See the [privacy policy](https://contexthound.com/privacy).
 
+## What it follows in source code
+
+In files that talk to a model, ContextHound follows values through assignments, string building and helper functions, whatever the variables are called:
+
+| From | To | Rule |
+|------|----|------|
+| A web request or command line argument | The text of a prompt, or a system message | INJ-015 |
+| A password, key or token in an environment variable | The text of a prompt | EXF-001 |
+| A model's reply, tool call arguments included | A shell command, a SQL statement, `eval` | OUT-003, OUT-004 |
+
+```python
+topic = request.json["topic"]
+persona = f"You are a tutor. Only talk about {topic}."   # INJ-015
+
+reply = client.chat.completions.create(model="gpt-4o", messages=messages)
+command = reply.choices[0].message.content.strip()
+subprocess.run(["bash", "-c", command])                  # OUT-003
+```
+
+This works in Python, TypeScript, JavaScript, Vue, Go, Java, Kotlin, C#, PHP, Ruby, Rust and Swift, and knows the usual web frameworks, AI SDKs and database libraries of each. In Swift, only shells started through `Process` and SQL count as places a reply must not reach.
+
+These are not reported: user input in the `user` role, input inside delimiters or labelled as untrusted, query parameters, escaped or numeric values, values checked against an allowlist first, and a fixed program that gets the reply as one argument.
+
 ---
 
 ## Limitations
@@ -1135,7 +1159,8 @@ The extension collects no user data. All scanning is local. See the [privacy pol
 - Rules use regex and structural heuristics, not full semantic analysis. False positives are possible; always review findings in context.
 - Prompts are not executed against a model; this is purely static analysis.
 - Extraction uses pattern matching rather than a full AST. Complex dynamic prompt construction may be missed.
-- For non-JS/TS languages (Python, Go, Rust, etc.) a file is analysed only when an LLM library import is detected. Files that construct prompts without a recognised import will not be extracted.
+- Source files are read whole only when something in them shows they talk to a model: an SDK import, a model call, or a helper named like `ask_llm`. Files that build prompts without any such sign are checked line by line only.
+- Values are followed inside one file. A model reply that is returned by a function in another file is not recognised as one, and a value passed to an unknown function is dropped.
 
 ---
 

@@ -1,5 +1,6 @@
 import type { Rule, RuleMatch } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
+import { flowMatches } from './flow/index.js';
 import { maskSecrets, findSecretValue } from './secrets.js';
 // Re-exported for existing importers.
 export { maskSecrets, findSecretValue, isProviderToken, SECRET_PLACEHOLDER } from './secrets.js';
@@ -55,10 +56,13 @@ export const exfiltrationRules: Rule[] = [
     category: 'exfiltration',
     mitre: 'T1552',
     remediation: 'Remove all secret values from prompts. Use environment variables server-side; never embed credentials in prompt text.',
-    check(prompt: ExtractedPrompt): RuleMatch[] {
+    check(prompt: ExtractedPrompt, filePath: string): RuleMatch[] {
       // Prompt-text rule. In source code, `apiKey: process.env.X` is how a
-      // client is configured, not a secret in a prompt.
-      if (prompt.kind === 'code-block') return [];
+      // client is configured, not a secret in a prompt. There, only a secret
+      // that is followed into prompt text counts.
+      if (prompt.kind === 'code-block') {
+        return flowMatches(prompt, filePath, ['secret-to-prompt']).map(({ evidence, lineStart, lineEnd }) => ({ evidence, lineStart, lineEnd }));
+      }
       const results: RuleMatch[] = [];
       const fromCode = prompt.kind === 'object-field' || prompt.kind === 'chat-message';
       prompt.text.split('\n').forEach((line, i) => {

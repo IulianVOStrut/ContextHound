@@ -18,6 +18,9 @@ function matchPattern(prompt: ExtractedPrompt, pattern: RegExp): RuleMatch[] {
   return results;
 }
 
+/** Fences and labels that mark text as untrusted. */
+export const UNTRUSTED_BOUNDARY = /(```|<USER>|<user>|\[USER\]|untrusted|user content|user input)/i;
+
 // ── INJ-001 helpers ──────────────────────────────────────────────────────────
 
 const PROMPT_CONTEXT =
@@ -30,7 +33,7 @@ const LOG_SINK = /\b(?:console\.(?:log|info|warn|error|debug|trace)|logger\.\w+|
  * (<document>...</document>, <user_message>...) or a bracket tag ([tag]...[/tag])
  * within 300 characters on either side?
  */
-function hasTagDelimiter(text: string, index: number): boolean {
+export function hasTagDelimiter(text: string, index: number): boolean {
   const before = text.slice(Math.max(0, index - 300), index);
   const after = text.slice(index, index + 300);
   for (const m of before.matchAll(/<([A-Za-z][\w-]*)\b[^<>]*>/g)) {
@@ -111,7 +114,7 @@ export const injectionRules: Rule[] = [
         const line = lines[idx] ?? '';
         const pos = (lineOffsets[idx] ?? 0) + (line.length - line.trimStart().length);
         const context = prompt.text.slice(Math.max(0, pos - 150), pos + 150);
-        const hasBoundary = /(```|<USER>|<user>|\[USER\]|untrusted|user content|user input)/i.test(context)
+        const hasBoundary = UNTRUSTED_BOUNDARY.test(context)
           || hasTagDelimiter(prompt.text, (lineOffsets[idx] ?? 0) + Math.max(0, line.search(interpolationOf)));
         const hasSanitizer = rootVar
           ? new RegExp(

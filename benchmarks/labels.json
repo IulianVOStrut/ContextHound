@@ -77,6 +77,34 @@
     {
       "file": "agent-loop.py",
       "description": "Agent loop with an iteration cap and a tool allowlist"
+    },
+    {
+      "file": "service-python.py",
+      "description": "Python service that keeps user input in the user role, uses query parameters and never runs model output"
+    },
+    {
+      "file": "service-go.go",
+      "description": "Go service that keeps user input in the user role, uses query parameters and never runs model output"
+    },
+    {
+      "file": "service-java.java",
+      "description": "Java (Spring, LangChain4j) service that keeps user input in the user role, uses query parameters and never runs model output"
+    },
+    {
+      "file": "service-csharp.cs",
+      "description": "C# (ASP.NET, OpenAI SDK) service that keeps user input in the user role, uses query parameters and never runs model output"
+    },
+    {
+      "file": "service-php.php",
+      "description": "PHP (Laravel) service that keeps user input in the user role, uses query parameters and never runs model output"
+    },
+    {
+      "file": "service-ruby.rb",
+      "description": "Ruby service that keeps user input in the user role, uses query parameters and never runs model output"
+    },
+    {
+      "file": "service-kotlin.kt",
+      "description": "Kotlin service that keeps user input in the user role, uses query parameters and never runs model output"
     }
   ],
   "unsafe": [
@@ -183,6 +211,70 @@
       "description": "Model output executed with eval()",
       "expectFindings": [
         "OUT-004"
+      ]
+    },
+    {
+      "file": "flow-python.py",
+      "description": "Python service: a request field in the system prompt, model output run by a shell and by a database, a password from the environment in a prompt",
+      "expectFindings": [
+        "INJ-015",
+        "OUT-003",
+        "OUT-004",
+        "EXF-001"
+      ]
+    },
+    {
+      "file": "flow-go.go",
+      "description": "Go service with the same four mistakes",
+      "expectFindings": [
+        "INJ-015",
+        "OUT-003",
+        "EXF-001"
+      ]
+    },
+    {
+      "file": "flow-java.java",
+      "description": "Java (Spring, LangChain4j) service with the same four mistakes",
+      "expectFindings": [
+        "INJ-015",
+        "OUT-003",
+        "EXF-001"
+      ]
+    },
+    {
+      "file": "flow-csharp.cs",
+      "description": "C# (ASP.NET, OpenAI SDK) service with the same four mistakes",
+      "expectFindings": [
+        "INJ-015",
+        "OUT-003",
+        "EXF-001"
+      ]
+    },
+    {
+      "file": "flow-php.php",
+      "description": "PHP (Laravel) service with the same four mistakes",
+      "expectFindings": [
+        "INJ-015",
+        "OUT-003",
+        "EXF-001"
+      ]
+    },
+    {
+      "file": "flow-ruby.rb",
+      "description": "Ruby service with the same four mistakes",
+      "expectFindings": [
+        "INJ-015",
+        "OUT-003",
+        "EXF-001"
+      ]
+    },
+    {
+      "file": "flow-kotlin.kt",
+      "description": "Kotlin service with the same four mistakes",
+      "expectFindings": [
+        "INJ-015",
+        "OUT-003",
+        "EXF-001"
       ]
     }
   ]

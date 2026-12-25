@@ -9,6 +9,19 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ### Added
 
+- **Values are followed in ten languages**: Python, TypeScript/JavaScript, Go,
+  Java, Kotlin, C#, PHP, Ruby, Rust and Swift. Before, only TypeScript and
+  JavaScript templates were (INJ-015); elsewhere a finding depended on what a
+  variable was called.
+  - INJ-015: request data or a command line argument that ends up in a prompt,
+    also through concatenation, `format` calls and text built in steps.
+  - OUT-003 and OUT-004: a model's reply that reaches a shell, a SQL statement
+    or `eval`, also through variables, helper functions and tool call arguments.
+  - EXF-001: a password, key or token from the environment placed in a prompt.
+- More AI libraries are recognised in every language, among them the official
+  OpenAI and Anthropic SDKs for Go, Java, C# and PHP, Spring AI, Semantic
+  Kernel, RubyLLM, Google Gen AI, Ollama and Bedrock. Existing rules therefore
+  also run on files they skipped before, so a scan may report more.
 - **`context-hound/rules`**, the rule engine on its own: `allRules`,
   `analyzePrompt`, scoring, decoding, secret masking and the OWASP, CWE and
   ATLAS labels. Other tools can import the rules instead of copying them.
@@ -16,6 +29,10 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ### Changed
 
+- RAG-005 and RAG-006 no longer report the definition of a function named
+  `retrieve`, only calls.
+- OUT-003 no longer reports `` sql`...` `` templates, and INJ-015 no longer
+  reports error and log messages.
 - `context-hound/rules` and `context-hound/runtime` no longer load any Node
   module. Browser and edge bundles work without replacements for `path` and
   `fs`.
