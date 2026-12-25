@@ -1,4 +1,4 @@
-import path from 'path';
+import { basename, extname } from './filePath.js';
 import type { Rule, RuleMatch } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 import { isProviderToken, SECRET_PLACEHOLDER } from './secrets.js';
@@ -162,7 +162,7 @@ function serversFromToml(text: string): McpServer[] {
 
 /** Every MCP server configured in a file, from any of the known layouts. */
 export function mcpServersIn(text: string, filePath: string): McpServer[] {
-  if (path.extname(filePath).toLowerCase() === '.toml') return serversFromToml(text);
+  if (extname(filePath).toLowerCase() === '.toml') return serversFromToml(text);
   if (!/mcpServers|"servers"|context_servers|"mcp"/.test(text)) return [];
   const doc = parseJsonc(text);
   if (!isObject(doc)) return [];
@@ -270,7 +270,7 @@ function dockerPinned(image: string): boolean {
 /** What the server downloads and runs, if that thing is not pinned. */
 export function unpinnedLaunch(server: McpServer): string | undefined {
   if (!server.command) return undefined;
-  let tokens = [path.basename(server.command).replace(/\.(?:cmd|exe)$/i, ''), ...server.args];
+  let tokens = [basename(server.command).replace(/\.(?:cmd|exe)$/i, ''), ...server.args];
   // Windows wrappers: cmd /c npx ...
   if (/^cmd$/i.test(tokens[0]) && /^\/c$/i.test(tokens[1] ?? '')) tokens = tokens.slice(2);
   const [cmd, ...rest] = tokens;
@@ -482,7 +482,7 @@ export const agentConfigRules: Rule[] = [
       if (!configOnly(prompt)) return [];
       return perLine(mcpServersIn(prompt.text, filePath).flatMap(server => {
         const commandLine = [server.command ?? '', ...server.args].join(' ');
-        const viaShell = server.command && SHELLS.test(path.basename(server.command).replace(/\.exe$/i, ''));
+        const viaShell = server.command && SHELLS.test(basename(server.command).replace(/\.exe$/i, ''));
         return viaShell && DOWNLOAD_AND_RUN.test(commandLine) ? [match(redact(`MCP server "${server.name}" runs: ${commandLine}`, server), server.line)] : [];
       }));
     },

@@ -7,6 +7,23 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ## [Unreleased]
 
+### Added
+
+- **`context-hound/rules`**, the rule engine on its own: `allRules`,
+  `analyzePrompt`, scoring, decoding, secret masking and the OWASP, CWE and
+  ATLAS labels. Other tools can import the rules instead of copying them.
+- The runtime guard accepts `languageHint: 'php'`, so CMD-005 can match.
+
+### Changed
+
+- `context-hound/rules` and `context-hound/runtime` no longer load any Node
+  module. Browser and edge bundles work without replacements for `path` and
+  `fs`.
+- Rules that look at a file name or a command path accept `/` and `\` on every
+  system. An MCP server started with `C:\tools\npx.cmd` is now recognised as
+  `npx` (MCP-013) when the scan runs on Linux or macOS, as it already was on
+  Windows.
+
 ---
 
 ## [2.3.4] - 2026-12-25

@@ -1,4 +1,4 @@
-import path from 'path';
+import { basename } from './filePath.js';
 import type { Rule, RuleMatch } from './types.js';
 import { maskSecrets } from './secrets.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
@@ -8,7 +8,7 @@ import type { ExtractedPrompt } from '../scanner/extractor.js';
  * directly or any markdown file inside a skills/ or .openclaw/ directory tree.
  */
 function isSkillFile(filePath: string): boolean {
-  const base = path.basename(filePath).toLowerCase();
+  const base = basename(filePath).toLowerCase();
   const norm = filePath.replace(/\\/g, '/').toLowerCase();
   return (
     base === 'skill.md' ||

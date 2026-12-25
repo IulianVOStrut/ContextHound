@@ -622,7 +622,20 @@ const { config } = applyPolicy(repoConfig, loadPolicy('/etc/contexthound/policy.
 const result = await runScan(prDir, config); // plugins stay off unless config.allowPlugins is true
 ```
 
-The runtime guard is available as `require('context-hound/runtime')` and the config JSON Schema as `context-hound/schema.json`.
+**Rules only.** `context-hound/rules` is the rule engine without the command line, the config loader or any file access, for tools that bring their own text:
+
+```js
+import { allRules, analyzePrompt, scoreFile } from 'context-hound/rules';
+
+const findings = analyzePrompt([{ text, lineStart: 1, lineEnd: text.split('\n').length, kind: 'raw' }], 'chat.txt', { includeRules: ['JBK-*', 'ENC-*'] });
+console.log(allRules.length, scoreFile(findings)); // secrets in the evidence are already masked
+```
+
+`kind` decides which rules apply: `raw` for prompt text, `code-block` for a whole source file and `config` for an agent or MCP configuration file. It also exports `normalise` (the decoding applied to prompt files before scanning), `maskSecrets`, `matchesFilter`, `combineRisk`, `scoreLabel` and the OWASP, CWE and ATLAS label helpers. For chat messages, the runtime guard below is usually the better choice.
+
+`context-hound/rules` and `context-hound/runtime` use no Node modules, so a bundler can include them in a browser extension or an edge worker as they are.
+
+**Runtime guard.** It is available as `require('context-hound/runtime')`, and the config JSON Schema as `context-hound/schema.json`.
 
 ```js
 const { createGuard } = require('context-hound/runtime');
@@ -998,6 +1011,7 @@ src/
 ├── scanner/
 │   ├── discover.ts         # File discovery, .gitignore and .houndignore
 │   ├── extractor.ts        # Prompt extraction (raw, code, structured)
+│   ├── normalise.ts        # Decoding of URL, octal and Base32 escapes before matching
 │   ├── unicode.ts          # Unicode folding for matching (look-alikes, invisibles, Tags smuggling)
 │   ├── languages.ts        # LLM API trigger patterns per language extension
 │   ├── cache.ts            # Incremental scan cache (.hound-cache.json)
@@ -1010,6 +1024,7 @@ src/
 ├── rules/
 │   ├── types.ts            # Rule interface and scoring helpers
 │   ├── index.ts            # Rule registry
+│   ├── public.ts           # Rule engine entry point (context-hound/rules)
 │   ├── owasp.ts            # OWASP LLM and Agentic Top 10 mapping
 │   ├── taxonomy.ts         # CWE and MITRE ATLAS mapping
 │   ├── secrets.ts          # Secret detection and masking

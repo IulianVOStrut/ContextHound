@@ -23,15 +23,27 @@ describe('library entry point', () => {
     expect(r.stderr).toBe('');
   });
 
-  it('exposes the runtime guard and JSON Schema subpaths', () => {
+  it('exposes the rules, runtime guard and JSON Schema subpaths', () => {
     const r = spawnSync('node', ['-e', [
       // Package self-reference goes through the "exports" map, as consumers do.
+      `const e = require('context-hound/rules');`,
       `const g = require('context-hound/runtime');`,
       `const s = require('context-hound/schema.json');`,
-      `console.log(typeof g.createGuard, s.title);`,
+      `console.log(e.allRules === require('context-hound').allRules, typeof g.createGuard, s.title);`,
     ].join(' ')], { encoding: 'utf8', cwd: ROOT });
     expect(r.stderr).toBe('');
-    expect(r.stdout.trim()).toBe('function ContextHound configuration');
+    expect(r.stdout.trim()).toBe('true function ContextHound configuration');
+  });
+});
+
+describe('context-hound/rules as an ES module', () => {
+  it('offers every export by name', () => {
+    const names = ['allRules', 'analyzePrompt', 'matchesFilter', 'combineRisk', 'scoreFile', 'scoreLabel', 'normalise', 'maskSecrets',
+      'OWASP_CATEGORIES', 'owaspLabel', 'cweLabel', 'cweUrl', 'atlasLabel', 'atlasUrl'];
+    const code = `import { ${names.join(', ')} } from 'context-hound/rules'; console.log([${names.join(', ')}].every(Boolean));`;
+    const r = spawnSync('node', ['--input-type=module', '-e', code], { encoding: 'utf8', cwd: ROOT });
+    expect(r.stderr).toBe('');
+    expect(r.stdout.trim()).toBe('true');
   });
 });
 

@@ -1,4 +1,4 @@
-import path from 'path';
+import { extname } from './filePath.js';
 import type { Rule, RuleMatch } from './types.js';
 import { firstMatchingLine, matchInOrder } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
@@ -230,7 +230,7 @@ export const commandInjectionRules: Rule[] = [
       'Never pass shell=True to subprocess functions when the command argument is a variable. Use an argument list instead (e.g. subprocess.run(["ls", filepath])) so the shell never interprets the variable as part of the command string.',
     check(prompt: ExtractedPrompt, filePath: string): RuleMatch[] {
       if (prompt.kind !== 'code-block') return [];
-      const ext = path.extname(filePath).toLowerCase();
+      const ext = extname(filePath).toLowerCase();
       if (ext !== '.py') return [];
 
       const results: RuleMatch[] = [];
@@ -273,7 +273,7 @@ export const commandInjectionRules: Rule[] = [
       'Never pass user-controlled variables to PHP shell execution functions. Validate input strictly against an allowlist, use escapeshellarg() on any argument that must contain user data, or replace the shell call with a native PHP API that does not invoke a shell.',
     check(prompt: ExtractedPrompt, filePath: string): RuleMatch[] {
       if (prompt.kind !== 'code-block') return [];
-      const ext = path.extname(filePath).toLowerCase();
+      const ext = extname(filePath).toLowerCase();
       if (ext !== '.php') return [];
 
       const results: RuleMatch[] = [];
