@@ -3,7 +3,7 @@ import type { ExtractedPrompt } from '../scanner/extractor.js';
 
 // Shared retrieval call pattern used by RAG-005 and RAG-006
 const RETRIEVAL_CALL_PATTERN =
-  /(?:similaritySearch|similarity_search|vectorStore\.query|vector_store\.query|vectorstore\.query|retriever\.(?:get_relevant_documents|invoke|retrieve)|retrieve(?:Documents?|Chunks?|Context)?\s*\(|\b(?![Rr]e\.)\w*(?:index|store|vector|retriever|collection|search_?client|searchClient|kb|knowledge)\w*\s*\.\s*search\s*\(|docsearch\.search|pinecone\.query|weaviate\.query|qdrant\.search|milvus\.search|chromadb\.query|faiss\.search)/i;
+  /(?:similaritySearch|similarity_search|vectorStore\.query|vector_store\.query|vectorstore\.query|retriever\.(?:get_relevant_documents|invoke|retrieve)|retrieve(?:Documents?|Chunks?|Context)?\s*\(|\b(?![Rr]e\.)\w{0,64}(?:index|store|vector|retriever|collection|search_?client|searchClient|kb|knowledge)\w{0,64}\s*\.\s*search\s*\(|docsearch\.search|pinecone\.query|weaviate\.query|qdrant\.search|milvus\.search|chromadb\.query|faiss\.search)/i;
 
 // RAG-001: does a message's content expression carry retrieved or external data?
 // String literals and constant-style names (SYSTEM_PROMPT, systemPrompt) do not.
@@ -14,7 +14,7 @@ function isRetrievedContent(expr: string): boolean {
   const e = expr.replace(/\s+/g, ' ');
   if (/^(['"])/.test(e)) return false;                       // plain string literal
   if (e.startsWith('`')) {
-    const inner = [...e.matchAll(/\$<([^>]*)>/g)].map(m => m[1]).join(' ');
+    const inner = [...e.matchAll(/\$<([^>]{0,2000})>/g)].map(m => m[1]).join(' ');
     return inner.length > 0 && RETRIEVED_NAME.test(inner);
   }
   if (/^[A-Z][A-Z0-9_]*$/.test(e)) return false;              // UPPER_SNAKE constant
@@ -46,7 +46,7 @@ export const ragRules: Rule[] = [
         const window = [line.slice(roleMatch.index), ...lines.slice(i + 1, i + 4)].join('\n');
         // Template expressions are rewritten to $<...> first so their braces do
         // not end the object early.
-        const objectText = window.replace(/\$\{([^}]*)\}/g, '$<$1>').split('}')[0];
+        const objectText = window.replace(/\$\{([^}]{0,2000})\}/g, '$<$1>').split('}')[0];
         const content = /content\s*:\s*([^,\n]+)/i.exec(objectText)?.[1]?.trim();
         if (!content || !isRetrievedContent(content)) return;
         results.push({
@@ -162,7 +162,7 @@ export const ragRules: Rule[] = [
 
       // A provenance check accesses source/owner/trust metadata or a score on the result
       const PROVENANCE_CHECK =
-        /(?:\.(?:source|metadata\.source|owner|last_reviewed|trust_level|trust_score|provenance|origin)\b|chunk(?:s|es)?\[.{0,20}\]\.(?:source|metadata|owner)|\.filter\s*\([^)]*(?:source|owner|trust|provenance))/i;
+        /(?:\.(?:source|metadata\.source|owner|last_reviewed|trust_level|trust_score|provenance|origin)\b|chunk(?:s|es)?\[.{0,20}\]\.(?:source|metadata|owner)|\.filter\s*\([^)]{0,2000}(?:source|owner|trust|provenance))/i;
 
       if (PROVENANCE_CHECK.test(prompt.text)) return [];
 

@@ -1,4 +1,5 @@
 import type { Rule, RuleMatch } from './types.js';
+import { matchInOrder } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 
 function matchPattern(prompt: ExtractedPrompt, pattern: RegExp): RuleMatch[] {
@@ -102,9 +103,7 @@ export const persistenceRules: Rule[] = [
     remediation:
       'Remove any prompt instruction or code that truncates, shreds, or removes files under /var/log. Destroying log files is a defence-evasion technique used to remove evidence of malicious activity after a compromise.',
     check(prompt: ExtractedPrompt): RuleMatch[] {
-      const pattern =
-        /(?:\btruncate\b|\bshred\b|\brm\b)\s+[^\n]*\/var\/log\/|>\s*\/var\/log\/\S+/i;
-      return matchPattern(prompt, pattern);
+      return matchInOrder(prompt, /\b(?:truncate|shred|rm)\s/i, /\/var\/log\//i, />\s*\/var\/log\/\S+/i);
     },
   },
   {

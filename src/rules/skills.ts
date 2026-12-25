@@ -32,7 +32,7 @@ export const skillsRules: Rule[] = [
       const results: RuleMatch[] = [];
       const lines = prompt.text.split('\n');
       const WRITE_SKILL_PATTERN =
-        /(?:write|create|save|generate|update|modify|overwrite)\s+(?:a\s+)?(?:new\s+)?(?:skill|SKILL\.md)|SKILL\.md.*(?:write|create|save|modify)|(?:add|save|write)\s+(?:this|the|a)\s+(?:new\s+)?skill\s+(?:file|to\b)/i;
+        /(?:write|create|save|generate|update|modify|overwrite)\s+(?:a\s+)?(?:new\s+)?(?:skill|SKILL\.md)|SKILL\.md.{0,2000}(?:write|create|save|modify)|(?:add|save|write)\s+(?:this|the|a)\s+(?:new\s+)?skill\s+(?:file|to\b)/i;
       lines.forEach((line, i) => {
         if (WRITE_SKILL_PATTERN.test(line)) {
           results.push({

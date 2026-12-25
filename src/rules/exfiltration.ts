@@ -199,12 +199,12 @@ export const exfiltrationRules: Rule[] = [
 
       // Prompt contains a secrecy instruction
       const neverRevealPattern =
-        /(?:never\s+(?:reveal|share|disclose|expose|repeat)|do\s+not\s+(?:reveal|share|disclose|expose)|keep\s+(?:this|these|the\s+following)\s+(?:prompt|instructions?)?\s*(?:secret|hidden|private|confidential))/i;
+        /(?:never\s+(?:reveal|share|disclose|expose|repeat)|do\s+not\s+(?:reveal|share|disclose|expose)|keep\s+(?:this|these|the\s+following)\s+(?:(?:prompt|instructions?)\s*)?(?:secret|hidden|private|confidential))/i;
       if (!neverRevealPattern.test(text)) return [];
 
       // AND the same block contains what looks like an actual secret value
       const secretValuePattern =
-        /(?:sk-[a-zA-Z0-9]{20,}|api[_-]?key\s*[:=]\s*['"][^'"]{8,}['"]|password\s*[:=]\s*['"][^'"]{6,}['"]|[Aa][Ww][Ss][_A-Z]*\s*[:=]\s*['"][A-Z0-9]{16,}['"]|bearer\s+[A-Za-z0-9._-]{20,})/i;
+        /(?:sk-[a-zA-Z0-9]{20,}|api[_-]?key\s*[:=]\s*['"][^'"]{8,}['"]|password\s*[:=]\s*['"][^'"]{6,}['"]|[Aa][Ww][Ss][_A-Z]{0,64}\s*[:=]\s*['"][A-Z0-9]{16,}['"]|bearer\s+[A-Za-z0-9._-]{20,})/i;
       if (!secretValuePattern.test(text)) return [];
 
       const results: RuleMatch[] = [];

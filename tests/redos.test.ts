@@ -83,6 +83,76 @@ describe('rules run in linear time on pathological input', () => {
   });
 });
 
+// Openers with no closer, each followed by a long run that a pattern used to
+// rescan from every position. The generic tokens above do not reach these: the
+// pattern only backtracks after its own keyword.
+const OPENERS: Array<[file: string, prefix: string, unit: string, suffix?: string]> = [
+  // Whitespace that two adjacent quantifiers could both consume.
+  ['agent.ts', 'Buffer.from(', ' '], ['agent.ts', 'btoa(', ' '], ['agent.ts', 'JSON.parse(', ' '],
+  ['agent.py', 'json.loads(', ' '], ['agent.ts', '${JSON.stringify(', ' '], ['agent.ts', '{ role: "tool", content:', ' '],
+  ['agent.ts', 'const plan =', ' '], ['prompts/p.txt', 'keep this', ' '], ['agent.ts', 'rm', ' '],
+  // Keywords repeated on one line.
+  ['agent.ts', '', 'goal: '], ['agent.ts', '', 'rm '], ['agent.ts', '', 'nc '], ['agent.ts', '', 'npm install '],
+  ['agent.ts', '', 'tool_call('], ['agent.ts', '', 'exec('], ['agent.ts', '', 'shell_exec('], ['agent.ts', '', 'catch('],
+  ['agent.ts', '', 'charCodeAt('], ['agent.ts', '', 'codecs.encode('], ['agent.ts', '', 'messages.push('],
+  ['agent.ts', '', '.filter('], ['agent.ts', '', 'langchain'], ['agent.ts', '', 'gemini'], ['agent.ts', '', 'image'],
+  ['agent.ts', '', 'base64'], ['agent.ts', '', 'google'], ['agent.ts', '', 'hub'], ['agent.ts', '', 'index'],
+  ['agent.ts', '', 'AWS'], ['agent.ts', '', '<context '], ['agent.ts', '', 'content: '],
+  ['agent.py', '', 'load(', 'allowed_objects'], ['SKILL.md', '', 'SKILL.md '], ['agent.ts', '', 'globalState['],
+  ['agent.ts', '', 'new StdioClientTransport({'], ['agent.ts', 'bug bounty ', 'escalat'], ['agent.ts', '![a](https://a.example/', '/{'],
+  // Strings and templates that never close.
+  ['agent.ts', 'exec(`', '${'], ['agent.ts', 'exec(`', '${a}'], ['agent.ts', 'server.tool(`', '${'],
+  ['agent.ts', 'server.tool("', ';'], ['agent.py', 'subprocess.run(f"', '{a}'], ['agent.ts', 'Authorization: `', '${'],
+  // Agent and MCP configuration files.
+  ['.mcp.json', '{"mcpServers":{"a":{"command":"sh","args":["-c","', 'curl ', '"]}}}'],
+  ['.codex/config.toml', '[mcp_servers.a]\nenv = {', 'a'], ['.codex/config.toml', '[mcp_servers.a]\nargs = ["', '\\"'],
+  ['.github/workflows/a.yml', 'run: claude -p "', '${{ '], ['.github/workflows/a.yml', 'run: claude --dangerously-skip-permissions ', '=/a '],
+  ['.github/workflows/a.yml', 'run: echo ${{ github.head_ref }} # uses: a/', 'claude'],
+];
+
+describe('rules run in linear time after their own keyword', () => {
+  // Rules first check what a file is about. FULL satisfies most of those checks;
+  // PLAIN leaves the checks themselves to search the whole text.
+  const PLAIN = 'import OpenAI from "openai";\nmessages.push({ role: "user", content: x });\n';
+  const FULL = [
+    'import OpenAI from "openai";',
+    'import { McpServer, StdioClientTransport } from "@modelcontextprotocol/sdk";',
+    'from langchain.load import loads',
+    'messages.push({ role: "user", content: x });',
+    'const docs = vectorStore.query(q); whisper(audio); fetch(url);',
+    'try { agent.run(task) }',
+    '',
+  ].join('\n');
+  it.each(OPENERS)('%s: %j then %j repeated', (file, prefix, unit, suffix = '') => {
+    const body = `${prefix}${unit.repeat(Math.ceil(SIZE / unit.length))}${suffix}`;
+    const runs: Array<[text: string, kind: ExtractedPrompt['kind']]> = /^\.(?:mcp|codex|github)/.test(file)
+      ? [[body, 'config']]
+      : [[PLAIN + body, 'code-block'], [FULL + body, 'code-block'], [body, 'template-string'], [body, 'raw']];
+    const slow: string[] = [];
+    for (const [text, kind] of runs) {
+      const lineEnd = text.split('\n').length;
+      for (const rule of allRules) {
+        const t0 = Date.now();
+        rule.check({ text, lineStart: 1, lineEnd, kind }, file);
+        const ms = Date.now() - t0;
+        if (ms > BUDGET_MS) slow.push(`${rule.id} (${kind}): ${ms}ms`);
+      }
+    }
+    const t0 = Date.now();
+    maskSecrets(body);
+    if (Date.now() - t0 > BUDGET_MS) slow.push('maskSecrets');
+    expect(slow).toEqual([]);
+  });
+
+  it('maskSecrets on unfinished JSON Web Tokens', () => {
+    for (const text of ['eyJh'.repeat(SIZE / 4), `${'eyJh'.repeat(SIZE / 4)}.eyJ`]) {
+      const t0 = Date.now();
+      maskSecrets(text);
+      expect(Date.now() - t0).toBeLessThan(BUDGET_MS);
+    }
+  });
+});
+
 describe('rules never throw on hostile identifiers', () => {
   // INJ-001 and INJ-007 build RegExps from variable names found in scanned
   // text; unescaped, these crashed the whole scan.

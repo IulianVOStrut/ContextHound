@@ -27,7 +27,7 @@ const USER_VARS_RE =
 const PROMPT_LIKE =
   /\b(?:you are|your (?:role|task|job)|system|assistant|prompt|answer|summari[sz]|translat|respond|reply|instruction|context)\b/i;
 
-const DECL_DESTRUCTURE = /(?:const|let|var)\s*\{([^}]+)\}\s*=\s*(.+)$/;
+const DECL_DESTRUCTURE = /(?:const|let|var)\s*\{([^}]{1,2000})\}\s*=\s*(.+)$/;
 const DECL_SIMPLE = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(.+)$/;
 const REASSIGN = /^\s*([A-Za-z_$][\w$]*)\s*=\s*(.+)$/;
 
@@ -111,7 +111,7 @@ export const taintRules: Rule[] = [
       while ((tm = templateRe.exec(content)) !== null) {
         const tpl = tm[0];
         if (!PROMPT_LIKE.test(tpl)) continue;
-        const interpRe = /\$\{([^}]+)\}/g;
+        const interpRe = /\$\{([^}]{1,2000})\}/g;
         let im: RegExpExecArray | null;
         while ((im = interpRe.exec(tpl)) !== null) {
           const root = im[1].trim().split(/[.[(?\s]/)[0];

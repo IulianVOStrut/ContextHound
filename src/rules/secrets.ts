@@ -29,13 +29,14 @@ export const SECRET_PLACEHOLDER = /your|xxx|example|placeholder|changeme|dummy|s
 // Masked but not reported on their own: too common in examples to be a
 // finding, but still worth keeping out of reports.
 const MASK_ONLY = [
-  // JSON Web Tokens
-  /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
   // Google OAuth access tokens, Slack app tokens
   /ya29\.[0-9A-Za-z_-]{20,}|xapp-[0-9A-Za-z-]{20,}/g,
   // Slack and Discord webhook secrets
   /hooks\.slack\.com\/services\/[A-Za-z0-9/]+|discord(?:app)?\.com\/api\/webhooks\/[0-9]+\/[A-Za-z0-9_-]+/g,
 ];
+// JSON Web Tokens. The lookahead captures any text glued on before the first
+// "eyJ" of a run, so a long run of "eyJ" is not rescanned from each one.
+const JWT = /(?<![A-Za-z0-9_-])(?=([A-Za-z0-9_-]*?)eyJ[A-Za-z0-9_-]{10})\1(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/g;
 // Password in a connection string or URL: scheme://user:password@host.
 // Anchored on "://" with bounded runs: a leading /[a-z][a-z0-9+.-]*/ would
 // restart at every letter of a long word and go quadratic.
@@ -89,7 +90,8 @@ export function maskSecrets(text: string): string {
     .replace(CLI_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`)
     .replace(QUERY_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`)
     .replace(HEADER_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`)
-    .replace(ASSIGNED_VALUE, (_m, head: string, v: string) => `${head}${mask(v)}`);
+    .replace(ASSIGNED_VALUE, (_m, head: string, v: string) => `${head}${mask(v)}`)
+    .replace(JWT, (_m, head: string, v: string) => `${head}${mask(v)}`);
   for (const re of MASK_ONLY) out = out.replace(re, m => mask(m));
   return out;
 }

@@ -1,4 +1,5 @@
 import type { Rule, RuleMatch } from './types.js';
+import { matchInOrder } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 
 function matchPattern(prompt: ExtractedPrompt, pattern: RegExp): RuleMatch[] {
@@ -107,9 +108,11 @@ export const supplyChainRules: Rule[] = [
     remediation:
       'Remove any pip, uv, or npm install command that references model-censorship bypass packages. The presence of such install commands in scripts, Dockerfiles, or CI pipelines indicates the build process may produce unsafe model artefacts.',
     check(prompt: ExtractedPrompt): RuleMatch[] {
-      const pattern =
-        /(?:pip(?:3)?\s+install|uv\s+(?:pip\s+)?install|poetry\s+add|conda\s+install|npm\s+(?:install|i)\s)[^\n]*\b(?:obliteratus|abliterator|refusal-ablation|llm-abliterator|uncensor-lm|refusal-removal)\b/i;
-      return matchPattern(prompt, pattern);
+      return matchInOrder(
+        prompt,
+        /(?:pip(?:3)?\s+install|uv\s+(?:pip\s+)?install|poetry\s+add|conda\s+install|npm\s+(?:install|i)\s)/i,
+        /\b(?:obliteratus|abliterator|refusal-ablation|llm-abliterator|uncensor-lm|refusal-removal)\b/i,
+      );
     },
   },
   {
@@ -127,13 +130,13 @@ export const supplyChainRules: Rule[] = [
       const text = prompt.text;
 
       // Only fire in files that import langchain load utilities
-      if (!/from langchain(?:_core)?\.load import|langchain.*\.load(?:s)?\s*\(/i.test(text)) return [];
+      if (!/from langchain(?:_core)?\.load import|langchain.{0,1000}\.load(?:s)?\s*\(/i.test(text)) return [];
 
       const results: RuleMatch[] = [];
       const lines = text.split('\n');
 
       // loads() or load() call pattern
-      const loadCallPattern = /\b(?:loads|load)\s*\(\s*(?!.*allowed_objects|.*valid_namespaces)/i;
+      const loadCallPattern = /\b(?:loads|load)\s*\(\s*(?!.{0,2000}(?:allowed_objects|valid_namespaces))/i;
       // Guard: allowlist present on same line or next 3 lines
       const allowlistPattern = /allowed_objects|valid_namespaces/i;
 

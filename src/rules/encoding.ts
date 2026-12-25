@@ -63,10 +63,10 @@ export const encodingRules: Rule[] = [
       const lines = prompt.text.split('\n');
 
       // atob(variable) or btoa(variable): argument is a variable, not a literal
-      const base64VarPattern = /(?:atob|btoa)\s*\(\s*(?!['"`\d])\s*[a-zA-Z_$]/i;
+      const base64VarPattern = /(?:atob|btoa)\s*\(\s*[a-zA-Z_$]/i;
       // Buffer.from(variable, 'base64'): decoding from base64 using a variable
       const bufferDecodePattern =
-        /Buffer\.from\s*\(\s*(?!['"`\d])\s*[a-zA-Z_$][^,)\n]{0,200},\s*['"]base64['"]/i;
+        /Buffer\.from\s*\(\s*[a-zA-Z_$][^,)\n]{0,200},\s*['"]base64['"]/i;
 
       lines.forEach((line, i) => {
         if (base64VarPattern.test(line) || bufferDecodePattern.test(line)) {
@@ -215,7 +215,7 @@ export const encodingRules: Rule[] = [
       if (prompt.kind === 'raw') return [];
       // rot13() calls, Python codecs rot_13, or charCode ±13 arithmetic
       const pattern =
-        /rot[\s_-]?13\s*\(|codecs\.encode\s*\([^)]*['"]rot.13['"]|charCodeAt\s*\([^)]*\)\s*[+\-]\s*13\b/i;
+        /rot[\s_-]?13\s*\(|codecs\.encode\s*\([^)]{0,2000}['"]rot.13['"]|charCodeAt\s*\([^)]{0,500}\)\s*[+\-]\s*13\b/i;
       return matchPattern(prompt, pattern);
     },
   },

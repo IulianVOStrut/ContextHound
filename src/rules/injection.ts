@@ -21,7 +21,7 @@ function matchPattern(prompt: ExtractedPrompt, pattern: RegExp): RuleMatch[] {
 // ── INJ-001 helpers ──────────────────────────────────────────────────────────
 
 const PROMPT_CONTEXT =
-  /\b(?:\w*prompt\w*|messages?|system|instructions?|query_text)\b\s*(?:\+?=|:|\.(?:append|push|extend|insert)\b)|["']?(?:role|content)["']?\s*:|\byou are\b|\byour (?:task|role|job)\b|\b(?:answer|respond|summari[sz]e|translate|assistant)\b/i;
+  /\b(?:\w{0,64}prompt\w{0,64}|messages?|system|instructions?|query_text)\b\s*(?:\+?=|:|\.(?:append|push|extend|insert)\b)|["']?(?:role|content)["']?\s*:|\byou are\b|\byour (?:task|role|job)\b|\b(?:answer|respond|summari[sz]e|translate|assistant)\b/i;
 
 const LOG_SINK = /\b(?:console\.(?:log|info|warn|error|debug|trace)|logger\.\w+|logging\.\w+|log\.(?:info|debug|warn|error|trace)|print(?:ln|f)?\s*\(|puts\b|System\.out\.)/;
 
@@ -102,7 +102,7 @@ export const injectionRules: Rule[] = [
         // Commented-out code and log/print calls are not prompts.
         if (/^(?:#|\/\/|\*|\/\*)/.test(trimmed)) return false;
         if (LOG_SINK.test(trimmed)) return false;
-        const varName = r.evidence.match(/\$\{([^}]+)\}|#\{([^}]+)\}|\\?\(([^)]+)\)/)?.[1] ?? '';
+        const varName = r.evidence.match(/\$\{([^}]{1,1000})\}|#\{([^}]{1,1000})\}|\\?\(([^)]{1,1000})\)/)?.[1] ?? '';
         // The name comes from scanned text: only treat it as a variable when it is
         // a plain identifier, and escape it before building a RegExp from it.
         const rootCandidate = varName.split('.')[0].trim();
@@ -155,7 +155,7 @@ export const injectionRules: Rule[] = [
       // Python f-string: f"...{context}...", f"...{documents}..."
       const hasPyRagContext = /\bf['"][^\n]{0,300}?\{(?:context|documents?|chunks?|retrieved\w*|rag\w*|sources?)\}/i.test(prompt.text);
       const hasRagContext = hasJsRagContext || hasPyRagContext;
-      const hasSeparator = /(?:untrusted|external content|retrieved content|<(?:context|documents?|sources?|retrieved|search_results|knowledge)\b[^>]*>|\[CONTEXT\]|---)/i.test(prompt.text);
+      const hasSeparator = /(?:untrusted|external content|retrieved content|<(?:context|documents?|sources?|retrieved|search_results|knowledge)\b[^>]{0,1000}>|\[CONTEXT\]|---)/i.test(prompt.text);
       if (!hasRagContext || hasSeparator) return [];
       const match = firstMatchingLine(prompt, /\{(?:context|documents?|chunks?|retrieved\w*|rag\w*|sources?|passages?)\}/i);
       return match ? [match] : [];
@@ -193,7 +193,7 @@ export const injectionRules: Rule[] = [
       const lines = prompt.text.split('\n');
 
       // JSON.stringify(variable): argument is a variable, not a literal ({}, [], string)
-      const jsonStringifyVarPattern = /JSON\.stringify\s*\(\s*(?!['"`{\[]|\d)\s*[a-zA-Z_$]/i;
+      const jsonStringifyVarPattern = /JSON\.stringify\s*\(\s*[a-zA-Z_$]/i;
 
       lines.forEach((line, i) => {
         if (!jsonStringifyVarPattern.test(line)) return;
@@ -290,7 +290,7 @@ export const injectionRules: Rule[] = [
         // Check preceding 5 lines for a .replace stripping backticks from this variable
         const lookback = lines.slice(Math.max(0, i - 5), i).join('\n');
         const hasSanitize = new RegExp(
-          `${varName}\\s*\\.\\s*replace\\s*\\(\\s*\\/.*\`|${varName}\\s*=.*replace.*\``,
+          `${varName}\\s*\\.\\s*replace\\s*\\(\\s*\\/.{0,2000}\`|${varName}\\s*=(?=(.{0,2000}?replace))\\1.{0,2000}\``,
         ).test(lookback);
 
         if (!hasSanitize) {
@@ -507,7 +507,7 @@ export const injectionRules: Rule[] = [
       lines.forEach((line, i) => {
         if (!/role\s*:\s*['"`](?:tool|function)['"`]/i.test(line)) return;
         const window = lines.slice(i, Math.min(i + 5, lines.length)).join('\n');
-        if (/content\s*:\s*(?!['"`\d])\s*[a-z_$][a-z0-9_$.[\]]*/i.test(window)) {
+        if (/content\s*:\s*[a-z_$][a-z0-9_$.[\]]*/i.test(window)) {
           results.push({
             evidence: line.trim(),
             lineStart: prompt.lineStart + i,
