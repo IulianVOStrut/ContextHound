@@ -28,6 +28,7 @@ const INPUT = 1;  // from outside: HTTP request, command line
 const OUTPUT = 2; // from a model
 const SECRET = 4; // a password or key from the environment
 const PROMPT = 8; // text that instructs a model
+const FIXED_PROGRAM = 16; // a command list whose program is written in the code
 const TRACKED = INPUT | OUTPUT | SECRET;
 
 interface Read { start: number; bits: number; name: string }
@@ -73,6 +74,8 @@ const PROMPT_FLOWS = [[INPUT, 'input-to-prompt'], [SECRET, 'secret-to-prompt']] 
 /** `UserMessage.from(x)`: the class names the role. */
 const MESSAGE_FACTORY = /^(?:from|of|create|text|builder)$/;
 const LISTS = /^(?:of|listof|arrayof|aslist|list|array|tuple)$/;
+/** The opening of a list literal: `[`, `List.of(`, `listOf(`, `new String[] {`. */
+const LIST_LITERAL = /^\s*(?:\[|(?:List\s*\.\s*of|Arrays\s*\.\s*asList|listOf|arrayOf|mutableListOf)\s*\(|new\s+\w{0,20}\s*\[\s*\]\s*\{|\{)/;
 const GO_CONTEXT = /^\s*(?:\w{0,30}ctx|\w{0,30}[cC]ontext|(?:\w{1,30}\.){1,3}Context\(\)|context\.\w{1,20}\(\))\s*,/;
 const MAX_LEAD = 400;
 /** Enough for the longest model call that is matched by name. */
@@ -315,6 +318,7 @@ class Analysis {
     if (/^return\b/.test(text) || (this.lang === 'rs' || this.lang === 'rb' || this.lang === 'kt') && !target) this.returns(bits);
     // Once a prompt has been reported, the finished text is not reported again.
     let kept = reported ? bits & ~(INPUT | SECRET) : bits;
+    if (target && this.fixedProgram(from, end)) kept |= FIXED_PROGRAM;
     if (append) this.assign(appendTo!, kept, level, true);
     if (!target) return bits;
     if (COMPARISON.test(text.slice(target.valueAt, target.valueAt + 400)) && !/[?]|\bif\b/.test(text.slice(target.valueAt, target.valueAt + 400))) kept = 0;
@@ -485,6 +489,7 @@ class Analysis {
       const value = this.lookup(name);
       if (!value || value.bits === 0) continue;
       if ((value.bits & PROMPT) !== 0) f.segment.prompt = true;
+      f.segment.bits |= value.bits & FIXED_PROGRAM;
       const bits = value.bits & TRACKED;
       if (bits !== 0 && !this.harmless(wordEnd, end, bits)) mark(f.segment, bits, name.replace(/^\./, ''), at);
     }
@@ -529,7 +534,9 @@ class Analysis {
     SECRET_READ.lastIndex = 0;
     while ((m = SECRET_READ.exec(this.source.view)) !== null) {
       const name = m[1] ?? m[2];
-      if (SECRET_NAME.test(name)) found.push({ start: m.index, bits: SECRET, name });
+      // `view` keeps short strings: "process.env.API_KEY" as text reads nothing.
+      const isCode = this.source.code[m.index] === this.source.view[m.index];
+      if (isCode && SECRET_NAME.test(name)) found.push({ start: m.index, bits: SECRET, name });
     }
     return found.sort((a, b) => a.start - b.start);
   }
@@ -651,13 +658,37 @@ class Analysis {
       if (sink.program) {
         const first = f.segments[this.lang === 'go' && /Context\s*$/.test(lead) ? 1 : 0];
         const whole = this.source.view.slice(f.start, Math.min(f.end, f.start + 400));
-        const list = /^\s*\[/.test(this.source.code.slice(first.start, first.start + 40));
         // Running a fixed program with a model's text as one argument is fine.
-        if (!RUNS_SHELL.test(whole) && ((first.bits & OUTPUT) === 0 || list)) return;
+        const fixed = (first.bits & OUTPUT) === 0 || (first.bits & FIXED_PROGRAM) !== 0 ||
+          this.fixedProgram(first.start, f.end, first.names?.get(OUTPUT)?.offset);
+        if (!RUNS_SHELL.test(whole) && fixed) return;
       }
       this.add(`output-to-${sink.kind}`, f.calleeStart, hit.names?.get(OUTPUT)?.name ?? '');
       return;
     }
+  }
+
+  /**
+   * Whether a list literal starts here whose first item, the program to run, is
+   * neither a shell nor (at `outputAt`) text from a model.
+   */
+  private fixedProgram(from: number, end: number, outputAt?: number): boolean {
+    const { code, view } = this.source;
+    const open = LIST_LITERAL.exec(code.slice(from, Math.min(end, from + 80)));
+    if (!open) return false;
+    const first = from + open[0].length;
+    const limit = Math.min(end, first + 400);
+    let depth = 0;
+    let to = first;
+    for (; to < limit; to++) {
+      const c = code[to];
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') { if (depth-- === 0) break; }
+      else if (c === ',' && depth === 0) break;
+    }
+    if (outputAt !== undefined) return outputAt >= to;
+    // Stored in a variable: only a program named in the code counts.
+    return /^\s*["']/.test(code.slice(first, to)) && !/[\w+]/.test(code.slice(first, to)) && !RUNS_SHELL.test(view.slice(from, limit));
   }
 
   /** `` `#{cmd}` `` runs a command in Ruby and PHP. */

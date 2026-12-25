@@ -82,6 +82,27 @@ describe('what ends or keeps a value being tracked', () => {
     expect(flows('py', ASK_PY, 'subprocess.run(["git", "commit", "-m", cmd])')).toEqual([]);
     expect(flows('py', ASK_PY, 'subprocess.run(["bash", "-c", cmd])')).toEqual(['output-to-shell']);
   });
+  it('reports a program chosen by the model, also inside a list', () => {
+    expect(flows('py', ASK_PY, 'subprocess.run([cmd])')).toEqual(['output-to-shell']);
+    expect(flows('py', ASK_PY, 'subprocess.run([cmd, "--help"])')).toEqual(['output-to-shell']);
+    expect(flows('py', ASK_PY, 'subprocess.run(["echo", cmd])')).toEqual([]);
+    expect(flows('py', ASK_PY, 'args = [cmd, "--help"]', 'subprocess.run(args)')).toEqual(['output-to-shell']);
+  });
+  it('allows a fixed program whose arguments are collected first', () => {
+    expect(flows('py', ASK_PY, 'args = ["git", "commit", "-m", cmd]', 'subprocess.run(args)')).toEqual([]);
+    expect(flows('py', ASK_PY, 'args = ["git", "commit"]', 'args.append(cmd)', 'subprocess.run(args)')).toEqual([]);
+    expect(flows('py', ASK_PY, 'args = ["bash", "-c"]', 'args.append(cmd)', 'subprocess.run(args)')).toEqual(['output-to-shell']);
+    const java = (list: string): string[] => flows('java', 'void a(Model model) {', '  String cmd = model.generate("x");', `  new ProcessBuilder(List.of(${list})).start();`, '}');
+    expect(java('"notify-send", cmd')).toEqual([]);
+    expect(java('cmd, "-v"')).toEqual(['output-to-shell']);
+    expect(java('"bash", "-c", cmd')).toEqual(['output-to-shell']);
+  });
+  it('tells reading a secret from naming one', () => {
+    expect(flows('js', 'const systemPrompt = "process.env.API_KEY";')).toEqual([]);
+    expect(flows('js', 'const name = "process.env.API_KEY";', 'const systemPrompt = "You are a bot. Set " + name;')).toEqual([]);
+    expect(flows('js', 'const systemPrompt = "You are a bot. Key: " + process.env.API_KEY;')).toEqual(['secret-to-prompt']);
+    expect(flows('py', 'p = "You are a bot. Key: " + os.environ["API_KEY"]')).toEqual(['secret-to-prompt']);
+  });
   it('allows query parameters and sql`` templates', () => {
     expect(flows('js', ASK_JS, "db.query('SELECT $1', [cmd]);", 'db.execute(sql`SELECT ${cmd}`);')).toEqual([]);
     expect(flows('js', ASK_JS, 'db.query(`SELECT ${cmd}`);')).toEqual(['output-to-sql']);
