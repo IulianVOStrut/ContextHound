@@ -7,6 +7,13 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ## [Unreleased]
 
+### Changed
+
+- Updated `ignore` to 7.0.18, `@typescript-eslint` to 8.77.0 and `fast-check` to
+  4.11.1.
+- Updated the development-only `semver` packages to clear a moderate advisory
+  (GHSA-rfgr-cjwv-66j6).
+
 ---
 
 ## [2.3.2] - 2026-12-24
