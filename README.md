@@ -18,15 +18,15 @@ ContextHound is available across your entire development and browsing workflow:
 | Tool | What it does | Install |
 |---|---|---|
 | **CLI / npm package** | Scans your codebase for prompt injection vulnerabilities. Integrates with GitHub Actions, outputs SARIF, JSON, HTML, and more. | `npm install -g context-hound` |
-| **VS Code extension** | Inline findings as you code, code actions, output channel, status bar. | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=ContextHound.contexthound) |
+| **VS Code extension** | Inline findings as you code, fixes and OWASP and CWE references on hover, quick actions, status bar score. | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=ContextHound.contexthound) · [source](https://github.com/IulianVOStrut/contexthound-vscode) |
 | **Browser extension** | Real-time scan pill on any AI chat interface, DevTools panel for LLM API traffic, popup scanner. Chrome and Firefox. | Firefox: [Install free](https://addons.mozilla.org/firefox/addon/contexthound/) · Chrome: [Install free](https://chromewebstore.google.com/detail/contexthound/hpjmecedhjionbalaaacpcgmkphppaod) · [source](https://github.com/IulianVOStrut/ContextHound-Extensions) |
 
 ---
 
 ## ☕ Support the project
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/D1D01UKFNS)
-[!["Buy Me A Coffee"](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/I_VO_S)
+<a href="https://ko-fi.com/D1D01UKFNS"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="36"></a>
+<a href="https://www.buymeacoffee.com/I_VO_S"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="36"></a>
 
 ---
 
@@ -172,7 +172,7 @@ hound scan --allow-plugins
 hound scan --ignore-repo-config --policy /path/outside/the/repo/policy.json
 
 # Only run high-confidence rules
-hound scan --config .contexthoundrc.json  # set minConfidence: "high"
+hound scan --min-confidence high
 
 # Fail if any single file scores >= 40
 hound scan --fail-file-threshold 40
@@ -352,7 +352,7 @@ Run `hound init` to scaffold a `.contexthoundrc.json`, or create one manually:
 | `failOnSkipped` | `false` | Fail (exit code 2) when a file over `maxFileSize` was only partly scanned. Also `--fail-on-skipped` |
 | `excludeRules` | `[]` | Rule IDs or prefix globs to skip (e.g. `"CMD-*"`, `"JBK-002"`) |
 | `includeRules` | `[]` | Run only these rule IDs (empty = run all) |
-| `minConfidence` | unset | Skip rules below this confidence: `low`, `medium`, or `high` |
+| `minConfidence` | unset | Skip rules below this confidence: `low`, `medium`, or `high`. Also `--min-confidence <level>` |
 | `failFileThreshold` | unset | Fail (exit code 2) if any single file scores at or above this value |
 | `concurrency` | `8` | Max files processed in parallel |
 | `cache` | `true` | Enable incremental scan cache (`.hound-cache.json`); set `false` or use `--no-cache` to disable |
@@ -415,7 +415,7 @@ All key settings can be overridden at runtime without editing the config file:
 
 ### Scanning untrusted code (pull requests)
 
-When the directory being scanned is untrusted, such as a pull request, everything inside it is attacker input, including its ContextHound settings. Three switches keep the code under review from deciding how it is reviewed:
+When the directory being scanned is untrusted, such as a pull request, everything inside it is attacker input, including its ContextHound settings. Use version 2.3.4 or later for this: a crafted file can stall earlier versions. Three switches keep the code under review from deciding how it is reviewed:
 
 - **Plugins never load from a config file alone.** They run JavaScript with the scanner's permissions, so only `--allow-plugins` or `HOUND_ALLOW_PLUGINS=1` loads them. A config that names plugins without that prints a warning and the scan goes on without them.
 - **`--ignore-repo-config`** (or `HOUND_IGNORE_REPO_CONFIG=1`) skips the scan directory's `.contexthoundrc.json`, `.contexthoundrc`, `package.json` `"contexthound"` section and `.houndignore`. A config passed with `--config` or `HOUND_CONFIG` is still read, so keep that file outside the scanned code too.
@@ -497,7 +497,9 @@ hound scan --report-unused-suppressions
 
 ### Secrets in reports
 
-Evidence from every rule is masked before it reaches any report, the PR comment or the runtime guard's findings: provider tokens, values assigned to secret-named keys (quoted or not, such as `password: ...` or `DB_PASSWORD=...`), passwords in connection strings, `Authorization` header values, JWTs and webhook URLs keep their first four characters and the rest becomes `********`. A credential on a line flagged for another reason (a jailbreak phrase, an injection) is masked too.
+Evidence from every rule is masked before it reaches any report, the PR comment or the runtime guard's findings: provider tokens, values of 8 or more characters with a digit that are assigned to secret-named keys (quoted or not, such as `password: ...` or `DB_PASSWORD=...`), passwords in connection strings, `Authorization` header values, JWTs and webhook URLs keep their first four characters and the rest becomes `********`. A credential on a line flagged for another reason (a jailbreak phrase, an injection) is masked too.
+
+Masking recognises patterns, so it can miss some secrets: a password without a digit, or one in a sentence such as "my password is ...", is shown as written. Treat reports as sensitive.
 
 ### Rule presets
 
@@ -1008,6 +1010,8 @@ src/
 │   ├── types.ts            # Rule interface and scoring helpers
 │   ├── index.ts            # Rule registry
 │   ├── owasp.ts            # OWASP LLM and Agentic Top 10 mapping
+│   ├── taxonomy.ts         # CWE and MITRE ATLAS mapping
+│   ├── secrets.ts          # Secret detection and masking
 │   ├── mitigation.ts       # Mitigation presence detection
 │   ├── taint.ts            # INJ-015 taint analysis
 │   └── *.ts                # One file per rule family (injection.ts, mcp.ts, persistence.ts, ...)
@@ -1015,6 +1019,7 @@ src/
 ├── scoring/                # Risk score, gates and rule filtering
 └── report/                 # console, json, jsonl, sarif, githubAnnotations, markdown,
                             # html, csv, junit, prComment and sanitize (escaping)
+docs/siem/                  # Event field list, Sigma and Wazuh rules
 schema/                     # JSON Schema for the config file (npm run schema)
 scripts/                    # Benchmark, schema and README generators, Action helpers
 benchmarks/                 # Labelled safe and unsafe corpus (npm run benchmark)
@@ -1058,6 +1063,22 @@ The benchmark also prints a **per-rule signal table** (worst F1 first) so low-pr
 ```bash
 npm run benchmark -- --report bench-report.json
 ```
+
+---
+
+## VS Code Extension
+
+The [ContextHound extension](https://marketplace.visualstudio.com/items?itemName=ContextHound.contexthound) scans the open folder with the same `hound` command and shows findings as you work.
+
+- **Findings in the editor** and the Problems panel, updated when you open a folder and when you save.
+- **Hover** over a finding for the fix, with OWASP and CWE references.
+- **Status bar** shows the score and whether it passed.
+
+It uses the `hound` installed in your project, then a global one, then `npx context-hound@^2.3.4`, and warns you when the installed version is older than 2.3.4.
+
+**Security.** The extension only starts in [trusted workspaces](https://code.visualstudio.com/docs/editor/workspace-trust), because it runs a program from the project. A project cannot choose another program: `contexthound.executablePath` is read from your user settings only. Rules and exclusions come from the project's `.contexthoundrc.json`.
+
+See the [extension's README](https://github.com/IulianVOStrut/contexthound-vscode#readme) for all settings.
 
 ---
 
