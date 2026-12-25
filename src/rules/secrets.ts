@@ -51,6 +51,19 @@ const CLI_SECRET = new RegExp(`(--?${SECRET_NAME}(?:=|\\s+)["']?)([^\\s"'&]{8,})
 const QUERY_SECRET = new RegExp(`([?&]${SECRET_NAME}=)([^&\\s#"'<>)]{8,})`, 'gi');
 const HEADER_SECRET = /(\b(?:x-)?(?:api-key|api-token|auth-token|access-token|token|secret)\s*:\s*["']?)([A-Za-z0-9._~+/=-]{12,})/gi;
 
+// Any value assigned to a secret-named key, quoted or not: `password: hunter22`,
+// `DB_PASSWORD=...`, `pwd := ...`, escaped JSON. The value needs a digit, so
+// prose ("password: required") and type names stay readable. Template and shell
+// expressions, placeholders in angle brackets and unquoted environment lookups,
+// calls or index expressions are not values. Query parameters are left to
+// QUERY_SECRET, which stops at "&". Every lookahead is bounded, so masking
+// stays linear.
+const ASSIGNED_VALUE = new RegExp(
+  `((?<![?&])${SECRET_NAME}(?:\\\\?["'])?\\s*(?::=|=>|[!=]==?|[:=])\\s*(?:\\\\?["'\`])?)` +
+  '(?![<>={[(]|\\$[{(])' +
+  '(?:(?<=["\'`])|(?!process\\.env|import\\.meta|os\\.environ|[A-Za-z_][\\w.]{0,64}(?:\\(|\\[\\w{1,32}\\])))' +
+  '(?=[^\\s"\'`]{0,128}\\d)([^\\s"\'`]{8,})', 'gi');
+
 export function looksRandom(value: string): boolean {
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(r => r.test(value)).length;
   const counts = new Map<string, number>();
@@ -75,7 +88,8 @@ export function maskSecrets(text: string): string {
     .replace(AUTH_HEADER, (_m, head: string, v: string) => `${head}${mask(v)}`)
     .replace(CLI_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`)
     .replace(QUERY_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`)
-    .replace(HEADER_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`);
+    .replace(HEADER_SECRET, (_m, head: string, v: string) => `${head}${mask(v)}`)
+    .replace(ASSIGNED_VALUE, (_m, head: string, v: string) => `${head}${mask(v)}`);
   for (const re of MASK_ONLY) out = out.replace(re, m => mask(m));
   return out;
 }

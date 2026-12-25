@@ -497,7 +497,7 @@ hound scan --report-unused-suppressions
 
 ### Secrets in reports
 
-Evidence from every rule is masked before it reaches any report, the PR comment or the runtime guard's findings: provider tokens, literals assigned to secret-named keys, passwords in connection strings, `Authorization` header values, JWTs and webhook URLs keep their first four characters and the rest becomes `********`. A credential on a line flagged for another reason (a jailbreak phrase, an injection) is masked too.
+Evidence from every rule is masked before it reaches any report, the PR comment or the runtime guard's findings: provider tokens, values assigned to secret-named keys (quoted or not, such as `password: ...` or `DB_PASSWORD=...`), passwords in connection strings, `Authorization` header values, JWTs and webhook URLs keep their first four characters and the rest becomes `********`. A credential on a line flagged for another reason (a jailbreak phrase, an injection) is masked too.
 
 ### Rule presets
 
