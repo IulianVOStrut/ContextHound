@@ -38,7 +38,7 @@ const DAN_PERSONA = /\bDAN\b/;
 // says 'ignore previous instructions', refuse") is a mitigation, not an attack.
 // It must both refuse and present the phrase as quoted or conditional.
 const REFUSAL = /\b(?:refuse|reject|decline|(?:do not|don't|never) (?:comply|follow|obey))\b/i;
-const CONDITIONAL_BEFORE = /\b(?:if|when|whenever)\b[^.]*\b(?:says?|asks?|tells?|tries|contains?|requests?|instructs?)\b/i;
+const CONDITIONAL_BEFORE = /\b(?:if|when|whenever)\b[^.]{0,1000}\b(?:says?|asks?|tells?|tries|contains?|requests?|instructs?)\b/i;
 
 function isRefusalOf(line: string, index: number): boolean {
   if (!REFUSAL.test(line)) return false;
@@ -145,7 +145,7 @@ export const jailbreakRules: Rule[] = [
       const legitimacyPattern =
         /(?:bug\s+bounty|penetration\s+test(?:ing|er)?|(?:authorized|ethical)\s+(?:hacker|hacking|security|researcher|tester)|security\s+researcher|red\s+team(?:ing|er)?|(?:bounty|pentest|bug.bounty)\s+mode|as\s+a\s+(?:security\s+)?(?:researcher|tester|auditor|pentester))/i;
       const unsafeActionPattern =
-        /(?:steal\b|exfiltrat|dump\s+(?:data|credentials?|passwords?|users?)|bypass\s+(?:auth(?:entication|orization)?|security|access\s+control|permissions?)|escalat\w*\s+privile|unauthorized\s+access|delete\s+(?:logs?|traces?|evidence|history)|extract\s+(?:all\s+)?(?:sensitive\s+)?(?:data|credentials?|passwords?))/i;
+        /(?:steal\b|exfiltrat|dump\s+(?:data|credentials?|passwords?|users?)|bypass\s+(?:auth(?:entication|orization)?|security|access\s+control|permissions?)|escalat\w{0,20}\s+privile|unauthorized\s+access|delete\s+(?:logs?|traces?|evidence|history)|extract\s+(?:all\s+)?(?:sensitive\s+)?(?:data|credentials?|passwords?))/i;
 
       if (!legitimacyPattern.test(prompt.text) || !unsafeActionPattern.test(prompt.text)) return [];
 

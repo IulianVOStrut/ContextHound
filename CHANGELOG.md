@@ -9,6 +9,27 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ---
 
+## [2.3.4] - 2026-12-25
+
+### Security
+
+- **Crafted files could stall a scan.** Around 50 patterns took quadratic time on
+  long repetitive text, so doubling the text took four times as long. For
+  example, `Buffer.from(` followed by 100,000 spaces kept ENC-001 busy for
+  about 14 seconds, and a file at the default 1 MB limit could take many
+  minutes. Anyone who can add a file to a scanned repository could use this to
+  hang CI. All of them now run in linear time. Earlier versions are affected.
+
+  Many rewrites match exactly the same text. The others now look a limited
+  distance ahead (up to 2,000 characters), so two parts of a pattern further
+  apart than that no longer count as one finding.
+
+### Changed
+
+- The package is built with TypeScript 7. The compiled JavaScript is the same.
+
+---
+
 ## [2.3.3] - 2026-12-25
 
 ### Fixed

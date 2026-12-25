@@ -17,7 +17,7 @@ export const multimodalRules: Rule[] = [
 
       // Require vision API image-content structure in the file
       const visionApiPattern =
-        /(?:type\s*:\s*['"`]image_url['"`]|image_url\s*:\s*\{|inline_data\s*:\s*\{|gpt-4o|gemini.*vision|claude-3)/i;
+        /(?:type\s*:\s*['"`]image_url['"`]|image_url\s*:\s*\{|inline_data\s*:\s*\{|gpt-4o|gemini.{0,1000}vision|claude-3)/i;
       if (!visionApiPattern.test(text)) return [];
 
       const results: RuleMatch[] = [];
@@ -56,7 +56,7 @@ export const multimodalRules: Rule[] = [
 
       // Require vision/multimodal API context so the read is for a vision message
       const visionContextPattern =
-        /(?:image_url|inline_data|gpt-4o|gemini.*vision|claude-3.*vision|base64.*image|image.*base64)/i;
+        /(?:image_url|inline_data|gpt-4o|gemini.{0,1000}vision|claude-3.{0,1000}vision|base64.{0,1000}image|image.{0,1000}base64)/i;
       if (!visionContextPattern.test(text)) return [];
 
       const results: RuleMatch[] = [];
@@ -94,7 +94,7 @@ export const multimodalRules: Rule[] = [
 
       // Transcription API or known speech-to-text service detected in the file
       const transcriptionApiPattern =
-        /(?:\.transcriptions\.create\s*\(|openai\.audio\.|whisper|assemblyai|deepgram|revai|speechmatics|aws.*transcribe|google.*speech(?:_to_text|2text|Client)|stt_result|asr_result)\b/i;
+        /(?:\.transcriptions\.create\s*\(|openai\.audio\.|whisper|assemblyai|deepgram|revai|speechmatics|aws.{0,1000}transcribe|google.{0,1000}speech(?:_to_text|2text|Client)|stt_result|asr_result)\b/i;
       if (!transcriptionApiPattern.test(text)) return [];
 
       const results: RuleMatch[] = [];
@@ -102,7 +102,7 @@ export const multimodalRules: Rule[] = [
 
       // Transcription result placed directly into message content without sanitization
       const directInjectionPattern =
-        /(?:content\s*:\s*(?:transcription|transcript|transcribed|stt|asr|whisper|speechResult)\w*|messages?\s*(?:\??\.\s*)?push\s*\([^)]*(?:transcription|transcript)\w*)/i;
+        /(?:content\s*:\s*(?:transcription|transcript|transcribed|stt|asr|whisper|speechResult)\w*|messages?\s*(?:\??\.\s*)?push\s*\([^)]{0,2000}(?:transcription|transcript)\w*)/i;
 
       lines.forEach((line, i) => {
         if (!directInjectionPattern.test(line)) return;

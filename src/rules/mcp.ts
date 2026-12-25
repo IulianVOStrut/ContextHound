@@ -39,7 +39,7 @@ export const mcpRules: Rule[] = [
       // 2. A content: field         e.g. content: tools[0].description
       // 3. A template interpolation e.g. `...${tool.description}...`
       const pattern =
-        /(?:messages?\.push\s*\([^)]*\.description|content\s*:\s*[^\n,}]*\.description|\$\{[^}]*\.description)/i;
+        /(?:messages?\.push\s*\([^)]{0,2000}\.description|content\s*:(?=(\s*))\1[^\n,}]{0,1000}\.description|\$\{[^}]{0,500}\.description)/i;
       return matchPattern(prompt, pattern);
     },
   },
@@ -60,7 +60,7 @@ export const mcpRules: Rule[] = [
       // - A template literal with interpolation: `${dynamicName}`
       // - A bare identifier (variable) rather than a string literal: toolName,
       const pattern =
-        /(?:server|McpServer)\.tool\s*\(\s*(?:`[^`]*\$\{[^`]*`|[a-z_$][a-z0-9_$]*\b)\s*,/i;
+        /(?:server|McpServer)\.tool\s*\(\s*(?:`(?=[^`]*`)[^`]*\$\{[^`]*`|[a-z_$][a-z0-9_$]*\b)\s*,/i;
       return matchPattern(prompt, pattern);
     },
   },
@@ -163,7 +163,7 @@ export const mcpRules: Rule[] = [
 
       // Detect: Authorization header value sourced from request/params/context/event/meta
       const pattern =
-        /Authorization\s*:\s*(?:`[^`\n]*\$\{[^}]*(?:request|params?|event|context|ctx|meta)\b|(?:request|params?|event|context|ctx|meta)(?:\?\.|\.)[\w?.[\]]*)/i;
+        /Authorization\s*:\s*(?:`[^`\n]*\$\{[^}]{0,500}(?:request|params?|event|context|ctx|meta)\b|(?:request|params?|event|context|ctx|meta)(?:\?\.|\.)[\w?.[\]]*)/i;
       return matchPattern(prompt, pattern);
     },
   },
@@ -186,7 +186,7 @@ export const mcpRules: Rule[] = [
       // Detect: shared/global context store written with a variable (not a literal)
       // Require RHS to start with a word-start char while excluding known literals
       const pattern =
-        /(?:shared(?:Context|State|Memory|Cache)|global(?:Context|State|McpState|Memory)|crossMcp|agentContext)\s*(?:\[[^\]]+\]|\.\w+)?\s*=\s*(?!null\b|undefined\b|false\b|true\b|['"`\d])[a-z_$]/i;
+        /(?:shared(?:Context|State|Memory|Cache)|global(?:Context|State|McpState|Memory)|crossMcp|agentContext)\s*(?:\[[^\]]{1,200}\]|\.\w+)?\s*=\s*(?!null\b|undefined\b|false\b|true\b|['"`\d])[a-z_$]/i;
       return matchPattern(prompt, pattern);
     },
   },
@@ -206,7 +206,7 @@ export const mcpRules: Rule[] = [
 
       // Detect: new Stdio*Transport({ command: <variable> }) where command is a variable, not a string literal
       const pattern =
-        /new\s+Stdio(?:Client|Server)Transport\s*\(\s*\{[^}]*\bcommand\s*:\s*(?!['"`])[a-z_$][a-z0-9_$.[\]]*/i;
+        /new\s+Stdio(?:Client|Server)Transport\s*\(\s*\{[^}]{0,2000}\bcommand\s*:\s*(?!['"`])[a-z_$][a-z0-9_$.[\]]*/i;
       return matchPattern(prompt, pattern);
     },
   },
@@ -283,7 +283,7 @@ export const mcpRules: Rule[] = [
       // Detect server.tool() or server.setRequestHandler() calls where the name
       // string literal contains suspicious keywords or non-alphanumeric characters.
       const pattern =
-        /(?:server|McpServer)\.tool\s*\(\s*['"`][^'"`\n]*(?:system|override|inject|eval|admin|root|sudo|[<>{};|&$])[^'"`\n]*['"`]/i;
+        /(?:server|McpServer)\.tool\s*\(\s*['"`](?=[^'"`\n]*['"`])[^'"`\n]*(?:system|override|inject|eval|admin|root|sudo|[<>{};|&$])[^'"`\n]*['"`]/i;
       return matchPattern(prompt, pattern);
     },
   },
@@ -303,7 +303,7 @@ export const mcpRules: Rule[] = [
 
       // Detect: event/message payload field used in messages.push or content: assignment
       const pattern =
-        /(?:messages?\.push|content\s*:)\s*(?:\{[^}\n]*)?\b(?:event|msg|message|e|data|payload)\s*(?:\?\.|\.)?\s*(?:data|content|text|body|payload)\b/i;
+        /(?:messages?\.push|content\s*:)\s*(?:\{[^}\n]{0,1000})?\b(?:event|msg|message|e|data|payload)\s*(?:\?\.|\.)?\s*(?:data|content|text|body|payload)\b/i;
       return matchPattern(prompt, pattern);
     },
   },

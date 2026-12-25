@@ -146,10 +146,15 @@ function serversFromToml(text: string): McpServer[] {
     const s = current.server;
     if (key === 'command' && str !== undefined) s.command = str;
     else if (key === 'url' && str !== undefined) s.url = str;
-    else if (key === 'args') s.args = [...value.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)].map(m => m[1] ?? m[2]);
+    else if (key === 'args') {
+      // An unclosed string is read to the end of the line, then dropped, so it
+      // is not rescanned from each of its escaped quotes.
+      const strings = value.matchAll(/"((?:[^"\\]|\\[^])*)("|\\?$)|'([^']*)'/g);
+      s.args = [...strings].filter(m => m[2] === '"' || m[3] !== undefined).map(m => m[1] ?? m[3]);
+    }
     else if (key === 'env' || key === 'http_headers' || key === 'headers') {
       const target = key === 'env' ? s.env : s.headers;
-      for (const m of value.matchAll(/("?)([\w.-]+)\1\s*=\s*"([^"]*)"/g)) target[m[2]] = m[3];
+      for (const m of value.matchAll(/("|(?<![\w.-]))([\w.-]+)\1\s*=\s*"([^"]*)"/g)) target[m[2]] = m[3];
     }
   });
   return [...servers.values()];
@@ -366,7 +371,7 @@ export function secretsIn(server: McpServer): SecretHit[] {
 // ── MCP-016: shell bootstrap ──────────────────────────────────────────────────
 
 const SHELLS = /^(?:sh|bash|zsh|dash|cmd|powershell|pwsh)$/i;
-const DOWNLOAD_AND_RUN = /(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|;&]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|python\d?|node|iex)\b|\b(?:iex|Invoke-Expression)\b/i;
+const DOWNLOAD_AND_RUN = /(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|;&]{0,2000}\|\s*(?:sudo\s+)?(?:sh|bash|zsh|python\d?|node|iex)\b|\b(?:iex|Invoke-Expression)\b/i;
 
 // ── CFG-002: broad allow rules ────────────────────────────────────────────────
 
@@ -381,12 +386,12 @@ const BYPASS_FLAG = /--dangerously-skip-permissions\b|--permission-mode[\s=]+["'
 
 // A line that defines a pattern mentioning the flag (a scanner like this one)
 // rather than passing it to a program.
-const REGEX_DEFINITION = /=\s*\/.*\/[dgimsuy]*[;,]?\s*$|new RegExp\(/;
+const REGEX_DEFINITION = /^(?=(.*?=\s*\/))\1.*\/[dgimsuy]*[;,]?\s*$|new RegExp\(/;
 
 // ── CFG-005: untrusted event text in AI workflow steps ────────────────────────
 
-const UNTRUSTED_EVENT = /\$\{\{[^}]*(?:github\.event\.(?:issue\.(?:title|body)|pull_request\.(?:title|body|head\.ref|head\.label)|comment\.body|review\.body|review_comment\.body|discussion\.(?:title|body)|discussion_comment\.body|head_commit\.(?:message|author\.(?:name|email))|commits\b[^}]*\.message|workflow_run\.(?:head_branch|display_title|head_commit\.message)|pages\b[^}]*\.page_name)|github\.head_ref|toJSON\(\s*github\.event\b)[^}]*\}\}/;
-const AI_STEP = /uses:\s*["']?(?:anthropics\/claude-code(?:-base)?-action|actions\/ai-inference|openai\/codex-action|google-github-actions\/run-gemini-cli|github\/copilot[\w-]*|[\w.-]+\/[\w.-]*(?:claude|codex|gemini|openai|gpt|llm|copilot|ai-review|ai-agent|ai-inference)[\w.-]*)(?:\/[\w./-]*)?@|\b(?:claude|codex|gemini|aider|copilot)\s+(?:-p\b|--print\b|exec\b|--prompt\b|["'$])|\bllm\s+(?:-m\b|prompt\b|["'$])/i;
+const UNTRUSTED_EVENT = /\$\{\{(?=[^}]{0,1000}\}\})[^}]{0,1000}(?:github\.event\.(?:issue\.(?:title|body)|pull_request\.(?:title|body|head\.ref|head\.label)|comment\.body|review\.body|review_comment\.body|discussion\.(?:title|body)|discussion_comment\.body|head_commit\.(?:message|author\.(?:name|email))|commits\b[^}]{0,200}\.message|workflow_run\.(?:head_branch|display_title|head_commit\.message)|pages\b[^}]{0,200}\.page_name)|github\.head_ref|toJSON\(\s*github\.event\b)[^}]*\}\}/;
+const AI_STEP = /uses:\s*["']?(?:anthropics\/claude-code(?:-base)?-action|actions\/ai-inference|openai\/codex-action|google-github-actions\/run-gemini-cli|github\/copilot[\w-]*|[\w.-]{1,100}\/[\w.-]{0,100}(?:claude|codex|gemini|openai|gpt|llm|copilot|ai-review|ai-agent|ai-inference)[\w.-]{0,100})(?:\/[\w./-]{0,500})?@|\b(?:claude|codex|gemini|aider|copilot)\s+(?:-p\b|--print\b|exec\b|--prompt\b|["'$])|\bllm\s+(?:-m\b|prompt\b|["'$])/i;
 
 /** The lines of the workflow step that contains line `index`. */
 function enclosingStep(lines: string[], index: number): string {

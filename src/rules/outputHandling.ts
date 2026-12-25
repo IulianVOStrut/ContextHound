@@ -13,7 +13,7 @@ import { markdownAndHtmlUrls } from '../scanner/markdown.js';
 
 const LLM_OUTPUT_ARG =
   /\b(?:llm\w*|ai(?:Response|Output|Result|Text|Reply|Answer|_response|_output|_result)\w*|gpt\w*|claude\w*|completion\w*|response|output|answer|generated\w*|reply)\b|message\.content|choices\s*\[/i;
-const SINK_DEFINITION = /\b(?:def|function)\s+(?:eval|exec)\s*\(|\b(?:eval|exec)\s*\([^)]*\)\s*\{/;
+const SINK_DEFINITION = /\b(?:def|function)\s+(?:eval|exec)\s*\(|\b(?:eval|exec)\s*\([^)]{0,2000}\)\s*\{/;
 
 function sinkArgumentLines(prompt: ExtractedPrompt, sink: RegExp): RuleMatch[] {
   const results: RuleMatch[] = [];
@@ -41,7 +41,7 @@ export function imageUrls(line: string): string[] {
 
 // A query value (or path segment after the host) that is a template slot:
 // {x}, {{x}}, ${x}, %s, <x>, [X], or an all-caps word such as DATA.
-const QUERY_PLACEHOLDER = /(?:[?&][\w.-]+=|\/)(?:\{\{?[^}]*\}\}?|\$\{[^}]*\}|%s|%7B|<[\w ]+>|\[[A-Z_ ]{3,}\]|[A-Z][A-Z_]{3,}(?=$|[&#)\s]))/;
+const QUERY_PLACEHOLDER = /(?:[?&][\w.-]+=|\/)(?:\{\{?[^}]{0,500}\}\}?|\$\{[^}]{0,500}\}|%s|%7B|<[\w ]+>|\[[A-Z_ ]{3,}\]|[A-Z][A-Z_]{3,}(?=$|[&#)\s]))/;
 
 export const outputHandlingRules: Rule[] = [
   {
@@ -65,10 +65,10 @@ export const outputHandlingRules: Rule[] = [
       const llmOutputNames =
         /(?:content|message|output|completion|response|result|text|body|answer|reply)\b/i;
       const jsonParsePattern =
-        /JSON\.parse\s*\(\s*(?!['"`{\[]|\d)\s*[a-zA-Z_$][a-zA-Z0-9_$.[\]'"]*\s*[)]/i;
+        /JSON\.parse\s*\(\s*[a-zA-Z_$][a-zA-Z0-9_$.[\]'"]*\s*[)]/i;
       // Python json.loads with a variable argument
       const pyJsonLoadPattern =
-        /json\.loads\s*\(\s*(?!['"`{\[]|\d)\s*[a-z_][a-z0-9_$.[\]'"]*\s*[)]/i;
+        /json\.loads\s*\(\s*[a-z_][a-z0-9_$.[\]'"]*\s*[)]/i;
 
       // Presence of a schema validation library in the file.
       // (?<!JSON)\.parse avoids matching JSON.parse: we want Zod/AJV .parse() only.

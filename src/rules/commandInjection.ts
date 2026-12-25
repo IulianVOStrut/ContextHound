@@ -1,6 +1,6 @@
 import path from 'path';
 import type { Rule, RuleMatch } from './types.js';
-import { firstMatchingLine } from './types.js';
+import { firstMatchingLine, matchInOrder } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 
 function matchPattern(prompt: ExtractedPrompt, pattern: RegExp): RuleMatch[] {
@@ -34,14 +34,14 @@ export const commandInjectionRules: Rule[] = [
 
       // JS/TS patterns: word boundary prevents matching shell_exec, passthru_exec, etc.
       const jsExecPattern = /\b(?:execSync|exec|execFile|spawnSync)\s*\(/i;
-      const jsTemplateVarPattern = /`[^`]*\$\{[^}]+\}[^`]*`/;
+      const jsTemplateVarPattern = /`(?=[^`]*`)[^`]*\$\{[^}]{1,2000}\}[^`]*`/;
 
       // Python patterns: subprocess/os with f-string variable
       const pyExecPattern = /(?:subprocess\.(?:run|call|Popen|check_output)|os\.(?:system|popen))\s*\(/i;
-      const pyFstringVarPattern = /f['"][^'"]*\{[a-z_][a-z0-9_]*\}[^'"]*['"]/i;
+      const pyFstringVarPattern = /f['"](?=[^'"]*['"])[^'"]*\{[a-z_][a-z0-9_]*\}[^'"]*['"]/i;
 
       // PHP patterns: exec-family called with a $variable argument
-      const phpExecWithVarPattern = /(?:shell_exec|system|passthru|exec|popen)\s*\([^)]*\$[a-z_]/i;
+      const phpExecWithVarPattern = /(?:shell_exec|system|passthru|exec|popen)\s*\([^)]{0,2000}\$[a-z_]/i;
 
       // Go patterns: exec.Command used alongside fmt.Sprintf on the same line
       const goExecPattern = /exec\.Command\s*\(/i;
@@ -65,7 +65,7 @@ export const commandInjectionRules: Rule[] = [
         // JS/TS, case 2: assign-then-use pattern (template var assigned, then exec'd).
         if (jsExecPattern.test(line)) {
           const lookback = lines.slice(Math.max(0, i - 5), i).join('\n');
-          const assignMatch = /(?:const|let|var)\s+(\w+)\s*=\s*`[^`]*\$\{[^}]+\}/g;
+          const assignMatch = /(?:const|let|var)\s+(\w+)\s*=\s*`[^`]*\$\{[^}]{1,2000}\}/g;
           let m: RegExpExecArray | null;
           while ((m = assignMatch.exec(lookback)) !== null) {
             const varName = m[1];
@@ -280,7 +280,7 @@ export const commandInjectionRules: Rule[] = [
       const lines = prompt.text.split('\n');
 
       // PHP exec-family called with a $variable anywhere in the argument list
-      const phpExecWithVarPattern = /(?:shell_exec|system|passthru|exec|popen)\s*\([^)]*\$[a-z_]/i;
+      const phpExecWithVarPattern = /(?:shell_exec|system|passthru|exec|popen)\s*\([^)]{0,2000}\$[a-z_]/i;
 
       lines.forEach((line, i) => {
         if (phpExecWithVarPattern.test(line)) {
@@ -350,8 +350,7 @@ export const commandInjectionRules: Rule[] = [
       'Remove any prompt instruction or code that passes -e or --exec to nc/ncat/netcat pointing at a shell binary. The -e flag hands full shell control to the remote end of the connection and has no legitimate use in LLM agent execution contexts.',
     check(prompt: ExtractedPrompt): RuleMatch[] {
       // nc/ncat/netcat with -e /bin/sh or -e /bin/bash (or bare sh/bash)
-      const pattern = /\b(?:nc|ncat|netcat)\b[^\n]*\s-e\s+(?:\/bin\/)?(?:ba)?sh\b|\b(?:nc|ncat|netcat)\b[^\n]*--exec\s+(?:\/bin\/)?(?:ba)?sh\b/i;
-      return matchPattern(prompt, pattern);
+      return matchInOrder(prompt, /\b(?:nc|ncat|netcat)\b/i, /(?:\s-e|--exec)\s+(?:\/bin\/)?(?:ba)?sh\b/i);
     },
   },
 ];

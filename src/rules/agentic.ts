@@ -28,7 +28,7 @@ export const agenticRules: Rule[] = [
     check(prompt: ExtractedPrompt): RuleMatch[] {
       // Detect tool_call/function_call argument values that reference system: or instructions: content
       const pattern =
-        /(?:tool_call|function_call)\s*[({].*?(?:["'](?:system|instructions?)["']\s*:\s*|arguments?\s*:\s*["'][^"']*(?:system|instructions?))/i;
+        /(?:tool_call|function_call)\s*[({].{0,2000}?(?:["'](?:system|instructions?)["']\s*:\s*|arguments?\s*:\s*["'][^"']{0,2000}(?:system|instructions?))/i;
       return matchPattern(prompt, pattern);
     },
   },
@@ -96,7 +96,7 @@ export const agenticRules: Rule[] = [
     check(prompt: ExtractedPrompt): RuleMatch[] {
       // User input interpolated into planning/task/goal/objective strings
       const pattern =
-        /(?:plan|task|goal|objective|agent_instructions?)\s*[=+:]\s*[`"']?[^`"'\n]*\$\{?\s*(?:user(?:Input|Query|Message|Request)|request|query|input)\s*\}?/i;
+        /(?:plan|task|goal|objective|agent_instructions?)\s*[=+:](?:\s*[`"'])?[^`"'\n]{0,2000}\$\{?\s*(?:user(?:Input|Query|Message|Request)|request|query|input)\s*\}?/i;
       return matchPattern(prompt, pattern);
     },
   },
@@ -243,7 +243,7 @@ export const agenticRules: Rule[] = [
 
       // Detect: agent/broker send/forward/route/dispatch called with another agent's output
       const pattern =
-        /(?:agent|broker|orchestrator|router|hub|bus)\w*\s*\.(?:send|forward|route|dispatch|relay|publish|invoke|call|run)\s*\(\s*(?:await\s+)?\w+\.(?:output|result|message|response|content|lastMessage|text)\b/i;
+        /(?:agent|broker|orchestrator|router|hub|bus)\w{0,64}\s*\.(?:send|forward|route|dispatch|relay|publish|invoke|call|run)\s*\(\s*(?:await\s+)?\w+\.(?:output|result|message|response|content|lastMessage|text)\b/i;
       return matchPattern(prompt, pattern);
     },
   },
@@ -269,7 +269,7 @@ export const agenticRules: Rule[] = [
       if (/\bthrow\b|\breject\s*\(|\berrorState\b|\berror\s*=\s*(?!null|false)|failed\s*=\s*true|status\s*=\s*['"`](?:error|fail|abort)/i.test(text)) return [];
 
       // Flag the catch line as evidence
-      const pattern = /\bcatch\s*\([^)]*\)\s*\{/i;
+      const pattern = /\bcatch\s*\([^)]{0,1000}\)\s*\{/i;
       return matchPattern(prompt, pattern);
     },
   },

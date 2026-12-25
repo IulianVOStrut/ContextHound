@@ -61,6 +61,24 @@ export function firstMatchingLine(prompt: ExtractedPrompt, pattern: RegExp): Rul
   return null;
 }
 
+/**
+ * Lines where `then` matches somewhere after the first match of `first`, or that
+ * match `or`. The same lines as /first.*then/, which rescans the rest of the
+ * line from every `first` and so takes quadratic time on "rm rm rm ...".
+ */
+export function matchInOrder(prompt: ExtractedPrompt, first: RegExp, then: RegExp, or?: RegExp): RuleMatch[] {
+  const after = new RegExp(then.source, `${then.flags}g`);
+  const results: RuleMatch[] = [];
+  prompt.text.split('\n').forEach((line, i) => {
+    const m = first.exec(line);
+    after.lastIndex = m ? m.index + m[0].length : 0;
+    if ((m && after.test(line)) || or?.test(line)) {
+      results.push({ evidence: line.trim(), lineStart: prompt.lineStart + i, lineEnd: prompt.lineStart + i });
+    }
+  });
+  return results;
+}
+
 /** Escape text for literal use inside a RegExp built from scanned content. */
 export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
