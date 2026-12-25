@@ -5,7 +5,12 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ---
 
-## [Unreleased]
+## [2.4.0] - 2026-12-25
+
+**When you upgrade:** a scan may report more than 2.3.4 did, because more code is
+read and followed. If a score or `failOn` gate decides whether your build passes,
+run a scan before you update CI. To accept what is there and fail only on new
+findings, save a baseline with this version and pass it with `--baseline`.
 
 ### Added
 
