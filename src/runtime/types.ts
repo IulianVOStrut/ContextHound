@@ -134,7 +134,7 @@ export interface GuardConfig {
    * File-extension hint used to steer language-specific rules.
    * Defaults to 'ts'. Set to 'py' when inspecting Python agent calls.
    */
-  languageHint?: 'ts' | 'js' | 'py' | 'go' | 'rs' | 'java';
+  languageHint?: 'ts' | 'js' | 'py' | 'go' | 'rs' | 'java' | 'php';
   /** Checks on model output. */
   output?: OutputGuardOptions;
   /** Additional custom rules to run alongside the built-in rules. */

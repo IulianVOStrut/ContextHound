@@ -1,5 +1,5 @@
 import type { ExtractedPrompt } from '../scanner/extractor.js';
-import { normalise } from '../scanner/extractor.js';
+import { normalise } from '../scanner/normalise.js';
 import { analyzePrompt, combineRisk, scoreLabel } from '../scoring/index.js';
 import type { Rule } from '../rules/index.js';
 import type { AuditConfig, Confidence } from '../types.js';

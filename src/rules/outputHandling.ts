@@ -1,4 +1,4 @@
-import path from 'path';
+import { extname } from './filePath.js';
 import type { Rule, RuleMatch } from './types.js';
 import { LLM_CONTEXT } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
@@ -212,7 +212,7 @@ export const outputHandlingRules: Rule[] = [
       'Never pass LLM-generated output to eval() or exec() in Python. Parse the response into a validated schema (e.g. Pydantic) first, then execute only predefined, constrained operations. Treat all model output as untrusted user input.',
     check(prompt: ExtractedPrompt, filePath: string): RuleMatch[] {
       if (prompt.kind !== 'code-block') return [];
-      const ext = path.extname(filePath).toLowerCase();
+      const ext = extname(filePath).toLowerCase();
       if (ext !== '.py') return [];
 
       return sinkArgumentLines(prompt, /(?<![.\w$])(?:eval|exec)\s*\(/);

@@ -132,6 +132,7 @@ describe('MCP-013 unpinned packages', () => {
     ['bunx', ['some-mcp']],
     ['cmd', ['/c', 'npx', '-y', 'some-mcp']],
     ['/usr/local/bin/npx', ['some-mcp']],
+    ['C:\\tools\\npx.cmd', ['some-mcp']],
     ['uvx', ['mcp-server-fetch']],
     ['uvx', ['--from', 'mcp-server-git>=0.6', 'mcp-server-git']],
     ['pipx', ['run', 'mcp-server-time']],

@@ -319,3 +319,13 @@ describe('inspect: default runtime rules', () => {
     expect(guard.inspect([msg('user', 'Tell me about PROJECT-ORCA')]).findings.map(f => f.id)).toContain('ACME-001');
   });
 });
+
+describe('languageHint', () => {
+  it("runs the PHP rules with 'php' only", () => {
+    const messages: RuntimeMessage[] = [{ role: 'user', content: '<?php shell_exec("convert " . $file);' }];
+    const ids = (languageHint: 'php' | 'ts') =>
+      createGuard({ languageHint, policy: { includeRules: ['CMD-005'] } }).inspect(messages).findings.map(f => f.id);
+    expect(ids('php')).toEqual(['CMD-005']);
+    expect(ids('ts')).toEqual([]);
+  });
+});

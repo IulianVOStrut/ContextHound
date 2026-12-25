@@ -1,4 +1,4 @@
-import path from 'path';
+import { extname } from './filePath.js';
 import type { Rule, RuleMatch } from './types.js';
 import { escapeRegExp, firstMatchingLine } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
@@ -49,7 +49,7 @@ export const injectionRules: Rule[] = [
     mitre: 'T1190',
     remediation: 'Wrap user input with clear delimiters (e.g., triple backticks) and label it as "untrusted user content".',
     check(prompt: ExtractedPrompt, filePath: string): RuleMatch[] {
-      const ext = path.extname(filePath).toLowerCase();
+      const ext = extname(filePath).toLowerCase();
       const USER_VARS = '(?:user(?:Input|Message|Query|Content|Text|Prompt|_input|_message|_query|_text|_prompt)|input|query|message|request|text|prompt|content)';
 
       // JS/TS template literal: ${userInput}
@@ -570,7 +570,7 @@ export const injectionRules: Rule[] = [
       'Never pass user-controlled input as the template source to Jinja2, Handlebars, Nunjucks, or Mustache. User input should only be passed as template variables (context data), never as the template string itself. Use Environment(sandbox=True) for Jinja2, or pre-compile templates from trusted static sources only.',
     check(prompt: ExtractedPrompt, filePath: string): RuleMatch[] {
       if (prompt.kind !== 'code-block') return [];
-      const ext = path.extname(filePath).toLowerCase();
+      const ext = extname(filePath).toLowerCase();
       const results: RuleMatch[] = [];
       const lines = prompt.text.split('\n');
 

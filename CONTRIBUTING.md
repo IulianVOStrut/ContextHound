@@ -60,6 +60,7 @@ npm run benchmark   # false positives and detection on labelled files
 - **No network calls.** The scanner works offline and must stay that way. Open an issue before adding a runtime dependency.
 - **Scanned files are untrusted.** Code that reads them must not run anything from them, and must escape file names and evidence in reports.
 - **Regular expressions must run in linear time.** Avoid patterns that rescan the same text, such as two unbounded repeats in a row. `tests/redos.test.ts` runs every rule on hostile input.
+- **The rules must run in a browser.** Nothing that `src/rules/`, `src/scoring/` or `src/runtime/index.ts` imports may load a Node module. Use `src/rules/filePath.ts` for file names. `tests/browser.test.ts` checks this.
 - **Documentation.** Update the README when behaviour, options or output change.
 
 ---
