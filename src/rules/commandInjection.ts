@@ -1,6 +1,6 @@
 import { extname } from './filePath.js';
 import type { Rule, RuleMatch } from './types.js';
-import { kotlinShellMatches } from './kotlinShell.js';
+import { jvmShellMatches } from './jvmShell.js';
 import { firstMatchingLine, matchInOrder } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 
@@ -55,8 +55,8 @@ export const commandInjectionRules: Rule[] = [
       const rustCmdPattern = /Command::new\s*\(/i;
       const rustFormatPattern = /format!\s*\(/i;
 
-      // Kotlin: exec("... $variable"), or a shell started with such a command
-      if (isKotlin && prompt.kind === 'code-block') results.push(...kotlinShellMatches(prompt));
+      // Java and Kotlin: exec("... " + variable), or a shell started with such a command
+      if (prompt.kind === 'code-block' && (isKotlin || /\.java$/i.test(filePath))) results.push(...jvmShellMatches(prompt, isKotlin ? 'kt' : 'java'));
 
       lines.forEach((line, i) => {
         // JS/TS, case 1: exec call with template literal variable on the same line.

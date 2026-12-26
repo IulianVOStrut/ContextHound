@@ -103,7 +103,10 @@ const OPENERS: Array<[file: string, prefix: string, unit: string, suffix?: strin
   // Strings and templates that never close.
   ['agent.ts', 'exec(`', '${'], ['agent.ts', 'exec(`', '${a}'], ['agent.ts', 'server.tool(`', '${'],
   ['agent.ts', 'server.tool("', ';'], ['agent.py', 'subprocess.run(f"', '{a}'], ['agent.ts', 'Authorization: `', '${'],
-  // Kotlin process calls.
+  // Java and Kotlin process calls.
+  ['A.java', '', 'new ProcessBuilder("sh","-c","a"+b)'], ['A.java', 'Runtime.getRuntime().exec("a"', '+b'], ['A.java', 'String c = "a"+b; ', 'Runtime.getRuntime().exec(c);'],
+  ['A.java', '', 'Runtime.getRuntime().exec(c);void f('], ['A.java', 'Runtime.getRuntime().exec("a" + ', 'a.'], ['A.java', 'Runtime.getRuntime().exec("a" + ', '(a ? "b" '],
+  ['A.java', '', 'Runtime.getRuntime().exec(a ? "b" : '], ['A.kt', '', 'Runtime.getRuntime().exec(if (a) "b" else '], ['A.java', 'Runtime.getRuntime().exec("a" + ', 'A'],
   ['A.kt', '', 'ProcessBuilder('], ['A.kt', '', 'ProcessBuilder("sh","-c","$a")'], ['A.kt', '', 'Runtime.getRuntime().exec("$a")'],
   ['A.kt', '', 'Runtime.getRuntime().exec("$a")\n'], ['A.kt', '', 'a = Runtime.getRuntime();a.exec(c)'], ['A.kt', 'Runtime.getRuntime().exec("', '${quote('],
   ['A.kt', 'val c = "$a"; ', 'Runtime.getRuntime().exec(c);'], ['A.kt', 'getRuntime', ' '], ['A.kt', '', 'fun '], ['A.kt', '', 'fun c = Runtime.getRuntime().exec(c);'], ['A.kt', 'Runtime.getRuntime().exec("${', 'quote'],
