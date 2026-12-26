@@ -2,10 +2,10 @@ import type { Rule, RuleMatch } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 
 // Shared retrieval call pattern used by RAG-005 and RAG-006
-// A function definition (`def retrieve(`, `func (s *Store) Retrieve(`) is not a call, and
+// A function definition (`def self.retrieve(`, `func (s *Store) Retrieve(`) is not a call, and
 // neither is `.retrieve()` without arguments, which reads a web response in Spring.
 const RETRIEVAL_CALL_PATTERN =
-  /(?:(?:\.|->|=|\bawait|\breturn)\s{0,8}(?:a?similaritySearch|(?:a|\w{0,30}_)?similarity_search)|vectorStore\.query|vector_store\.query|vectorstore\.query|retriever\.(?:get_relevant_documents|invoke|retrieve)|(?<!\b(?:def|func|function|fn|fun)\s{1,4})(?<!\bfunc\s{0,4}\([^()\n]{0,80}\)\s{1,4})retrieve(?:Documents?|Chunks?|Context)?\s*\((?!\s*\))|\b(?![Rr]e\.)\w{0,64}(?:index|store|vector|retriever|collection|search_?client|searchClient|kb|knowledge)\w{0,64}\s*\.\s*search\s*\(|docsearch\.search|pinecone\.query|weaviate\.query|qdrant\.search|milvus\.search|chromadb\.query|faiss\.search)/i;
+  /(?:(?:(?<!\b(?:def|fun|func)\s{1,4}\w{1,60})\.|->|=|\bawait|\breturn)\s{0,8}(?:a?similaritySearch|(?:a|\w{0,30}_)?similarity_search)|vectorStore\.query|vector_store\.query|vectorstore\.query|retriever\.(?:get_relevant_documents|invoke|retrieve)|(?<!\b(?:def|func|function|fn|fun)\s{1,4}(?:\w{1,60}\.)?)(?<!\bfunc\s{0,4}\([^()\n]{0,80}\)\s{1,4})retrieve(?:Documents?|Chunks?|Context)?\s*\((?!\s*\))|\b(?![Rr]e\.)\w{0,64}(?:index|store|vector|retriever|collection|search_?client|searchClient|kb|knowledge)\w{0,64}\s*\.\s*search\s*\(|docsearch\.search|pinecone\.query|weaviate\.query|qdrant\.search|milvus\.search|chromadb\.query|faiss\.search)/i;
 
 // RAG-001: does a message's content expression carry retrieved or external data?
 // String literals and constant-style names (SYSTEM_PROMPT, systemPrompt) do not.

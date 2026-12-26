@@ -186,7 +186,10 @@ describe('older rules on the files that are now read whole', () => {
     for (const call of ['rows = schema.asymmetric_similarity_search(vector, limit: 3)', 'rows = store.similarity_search(q)', 'docs = await store.asimilarity_search(q)', 'docs = store.max_similarity_search_with_score(q)']) {
       expect(search(call)).toEqual(expect.arrayContaining(['RAG-005', 'RAG-006']));
     }
-    expect(search('def asymmetric_similarity_search(vector)')).not.toContain('RAG-006');
+    for (const name of ['asymmetric_similarity_search', 'similarity_search', 'retrieve']) {
+      for (const def of [`def ${name}(vector)`, `def self.${name}(vector)`]) expect(search(def)).not.toContain('RAG-006');
+      expect(search(`docs = self.${name}(vector)`)).toContain('RAG-006');
+    }
     expect(search('describe "#symmetric_similarity_search" do')).not.toContain('RAG-006');
   });
   it('CMD-001 ignores a system message in Kotlin', () => {
