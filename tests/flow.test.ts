@@ -236,6 +236,20 @@ describe('older rules on the files that are now read whole', () => {
       ['exec on something else', 'db.exec("DELETE FROM $table")'],
       ['a command of unknown origin', 'Runtime.getRuntime().exec(command)'],
     ])('ignores %s', (_name, call) => { expect(lines(call)).toEqual([]); });
+    it('reads the last assignment of the variable in the same function', () => {
+      const run = 'Runtime.getRuntime().exec(cmd)';
+      expect(lines('var cmd = "ls $dir"', 'cmd = clean(cmd)', run)).toEqual([]);
+      expect(lines('fun a() {', '  val cmd = "ls $x"', '}', 'fun b(cmd: String) {', run, '}')).toEqual([]);
+      expect(lines('log(cmd = "ls $x")', run)).toEqual([]);
+      expect(lines('log(1, cmd = "ls $x")', run)).toEqual([]);
+      expect(lines('other.cmd = "ls $x"', run)).toEqual([]);
+      expect(lines('if (cmd == "ls $x") return', run)).toEqual([]);
+      expect(lines('fun b(dir: String) {', 'val cmd: String? = "ls $dir"', run, '}')).toEqual([4]);
+    });
+    it('reads fully qualified names', () => {
+      expect(lines('val rt = java.lang.Runtime.getRuntime()', 'rt.exec("ls $dir")')).toEqual([3]);
+      expect(lines('java.lang.ProcessBuilder("sh", "-c", "ls $dir").start()')).toEqual([2]);
+    });
     it('ignores a variable that got a fixed command last', () => {
       expect(lines('var cmd = "ls $dir"', 'cmd = "ls"', 'Runtime.getRuntime().exec(cmd)')).toEqual([]);
     });

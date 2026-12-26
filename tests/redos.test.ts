@@ -106,7 +106,7 @@ const OPENERS: Array<[file: string, prefix: string, unit: string, suffix?: strin
   // Kotlin process calls.
   ['A.kt', '', 'ProcessBuilder('], ['A.kt', '', 'ProcessBuilder("sh","-c","$a")'], ['A.kt', '', 'Runtime.getRuntime().exec("$a")'],
   ['A.kt', '', 'Runtime.getRuntime().exec("$a")\n'], ['A.kt', '', 'a = Runtime.getRuntime();a.exec(c)'], ['A.kt', 'Runtime.getRuntime().exec("', '${quote('],
-  ['A.kt', 'val c = "$a"; ', 'Runtime.getRuntime().exec(c);'], ['A.kt', 'getRuntime', ' '], ['A.kt', 'Runtime.getRuntime().exec("${', 'quote'],
+  ['A.kt', 'val c = "$a"; ', 'Runtime.getRuntime().exec(c);'], ['A.kt', 'getRuntime', ' '], ['A.kt', '', 'fun '], ['A.kt', '', 'fun c = Runtime.getRuntime().exec(c);'], ['A.kt', 'Runtime.getRuntime().exec("${', 'quote'],
   // Agent and MCP configuration files.
   ['.mcp.json', '{"mcpServers":{"a":{"command":"sh","args":["-c","', 'curl ', '"]}}}'],
   ['.codex/config.toml', '[mcp_servers.a]\nenv = {', 'a'], ['.codex/config.toml', '[mcp_servers.a]\nargs = ["', '\\"'],

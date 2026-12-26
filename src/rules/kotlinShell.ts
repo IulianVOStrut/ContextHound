@@ -7,8 +7,8 @@ import { RUNS_SHELL } from './flow/catalog.js';
 const MAX_SPAN = 2000;
 const MAX_EVIDENCE = 300;
 
-const START_PROCESS = /\bgetRuntime\s{0,40}\(\s{0,40}\)\s{0,40}\.\s{0,40}exec\s{0,40}\(|(?<![.\w])ProcessBuilder\s{0,40}\(/g;
-const RUNTIME_VARIABLE = /\b(\w{1,60})(?:\s{0,40}:\s{0,40}Runtime)?\s{0,40}=\s{0,40}Runtime\s{0,40}\.\s{0,40}getRuntime\s{0,40}\(\s{0,40}\)(?!\s{0,40}[.!?])/g;
+const START_PROCESS = /\bgetRuntime\s{0,40}\(\s{0,40}\)\s{0,40}\.\s{0,40}exec\s{0,40}\(|(?:(?<![.\w])|(?<=\bjava\.lang\.))ProcessBuilder\s{0,40}\(/g;
+const RUNTIME_VARIABLE = /\b(\w{1,60})(?:\s{0,40}:\s{0,40}Runtime)?\s{0,40}=\s{0,40}(?:java\.lang\.)?Runtime\s{0,40}\.\s{0,40}getRuntime\s{0,40}\(\s{0,40}\)(?!\s{0,40}[.!?])/g;
 const LIST = /^\s{0,200}(?:arrayOf|listOf|mutableListOf)\s{0,40}\(/;
 /** After `-c` one argument is the command; after `/c` the rest of the line is. */
 const SHELL_FLAG = /["'](?:-\w{0,3}c|-Command|\/[ck])["']/i;
@@ -39,7 +39,12 @@ export function kotlinShellMatches(prompt: ExtractedPrompt): RuleMatch[] {
     let windowStart = before;
     const earliest = Math.max(0, before - MAX_SPAN);
     for (let lines = 0; windowStart > earliest && lines < 6; windowStart--) if (code[windowStart - 1] === '\n') lines++;
-    const assigned = [...code.slice(windowStart, before).matchAll(new RegExp(`\\b${name}(?:\\s{0,10}:\\s{0,10}String)?\\s{0,10}=\\s{0,40}(?=")`, 'g'))].pop();
+    // A variable of the same name in the function above is another variable.
+    windowStart += [...code.slice(windowStart, before).matchAll(/\bfun\s/g)].pop()?.index ?? 0;
+    // The last assignment counts, whatever it is; `f(name = ...)` and `other.name = ...` are not one.
+    const assigned = [...code.slice(windowStart, before).matchAll(new RegExp(`(?<![.\\w])${name}(?:\\s{0,10}:\\s{0,10}String\\??)?\\s{0,10}=(?!=)\\s{0,40}`, 'g'))]
+      .filter(m => !/[(,]\s{0,40}$/.test(code.slice(Math.max(0, windowStart + m.index - 41), windowStart + m.index)))
+      .pop();
     if (!assigned) return false;
     const at = windowStart + assigned.index + assigned[0].length;
     const valueEnd = literalEnd.get(at);
