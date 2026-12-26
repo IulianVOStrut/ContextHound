@@ -40,8 +40,9 @@ export const commandInjectionRules: Rule[] = [
       const pyExecPattern = /(?:subprocess\.(?:run|call|Popen|check_output)|os\.(?:system|popen))\s*\(/i;
       const pyFstringVarPattern = /f['"](?=[^'"]*['"])[^'"]*\{[a-z_][a-z0-9_]*\}[^'"]*['"]/i;
 
-      // PHP patterns: exec-family called with a $variable argument
-      const phpExecWithVarPattern = /(?<![>:\w$]|\bfunction\s)(?:shell_exec|system|passthru|exec|popen)\s*\([^)]{0,2000}\$[a-z_]/i;
+      // PHP patterns: exec-family called with a $variable argument. Not a chained
+      // `prompt().system("... $topic")`, which sets a system message in Kotlin.
+      const phpExecWithVarPattern = /(?<![>:\w$]|\bfunction\s)(?:shell_exec|passthru|exec|popen|(?<!(?:^|\))\s{0,40}\.)system)\s*\([^)]{0,2000}\$[a-z_]/i;
 
       // Go patterns: exec.Command used alongside fmt.Sprintf on the same line
       const goExecPattern = /exec\.Command\s*\(/i;

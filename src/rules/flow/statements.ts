@@ -12,8 +12,10 @@ const MAX_STATEMENT = 20_000;
 /** Languages where a line break can end a statement. */
 const NEWLINE_ENDS = new Set<Language>(['py', 'js', 'go', 'kt', 'rb', 'swift']);
 const CONTINUES_AFTER = new Set([...'+-*/%=,.&|?:<([{\\']);
-/** Endings that are not operators: `if x:`, `empty?`, `do |x|`. */
-const ENDS_ANYWAY: Partial<Record<Language, string>> = { py: ':', rb: '?|:' };
+/** Endings that are not operators: `if x:`, `empty?`, `do |x|`, `var x: String?`. */
+const ENDS_ANYWAY: Partial<Record<Language, string>> = { py: ':', rb: '?|:', kt: '?', swift: '?' };
+/** Languages where `String? {` ends a declaration: `fun ask(): String? {`. */
+const NULLABLE_TYPES = new Set<Language>(['kt', 'swift', 'cs']);
 const LITERAL_BEFORE = new Set([...'=:([,?&|+']);
 const LITERAL_KEYWORD = /\b(?:const|let|var|import|export|return|default|yield|await|in|of)\s{0,8}$/;
 const RETURN_TYPE = /\)\s{0,8}:\s{0,8}[\w$][\w.$<>[\]|, ]{0,200}>\s{0,8}$/;
@@ -26,6 +28,7 @@ function opensBlock(code: string, i: number, lang: Language): boolean {
   while (p >= 0 && i - p < 400 && (code[p] === ' ' || code[p] === '\n' || code[p] === '\t' || code[p] === '\r')) p--;
   if (p < 0) return true;
   const before = code[p];
+  if (before === '?' && NULLABLE_TYPES.has(lang)) return true;
   if (LITERAL_BEFORE.has(before)) return false;
   const tail = code.slice(Math.max(0, p - 300), i);
   if (before === '>' && lang === 'js') return code[p - 1] === '=' || RETURN_TYPE.test(tail); // not JSX
