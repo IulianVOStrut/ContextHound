@@ -5,6 +5,22 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ---
 
+## [2.4.1] - 2026-12-26
+
+### Fixed
+
+- Kotlin and Swift functions with a nullable return type (`fun ask(): String? {`,
+  `-> String? {`) are read correctly. Values were lost in them, so INJ-015,
+  OUT-003, OUT-004 and EXF-001 could miss findings.
+- INJ-015: a variable with a one-letter name at the end of a string, such as
+  `"You are a guide for $q"`, is seen in Kotlin and PHP.
+- RAG-005 and RAG-006 report search methods with a longer name again, such as
+  `asymmetric_similarity_search`. 2.4.0 had stopped reporting them.
+- CMD-001 no longer takes a system message in Kotlin, such as
+  `prompt().system("Write about $topic")`, for a shell command.
+
+---
+
 ## [2.4.0] - 2026-12-25
 
 **When you upgrade:** a scan may report more than 2.3.4 did, because more code is

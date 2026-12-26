@@ -292,7 +292,7 @@ For stricter supply-chain hygiene, pin the Action to a release commit SHA instea
         with:
           node-version: '22'
 
-      - run: npm install -g context-hound@2.4.0
+      - run: npm install -g context-hound@2.4.1
 
       - run: hound scan --format console,sarif,github-annotations --out results
 
@@ -532,7 +532,7 @@ ContextHound ships a [pre-commit](https://pre-commit.com) hook. Add it to your `
 ```yaml
 repos:
   - repo: https://github.com/IulianVOStrut/ContextHound
-    rev: v2.4.0
+    rev: v2.4.1
     hooks:
       - id: contexthound
         # optional: scan only changed files and fail on high-severity findings:
@@ -1062,7 +1062,7 @@ The benchmark scans two fixture directories:
 | `benchmarks/safe/` | 26 realistic benign files: README, changelog and security docs, a news dataset, a system prompt that quotes attacks in order to refuse them, standard chat and RAG code with delimiters, Python logging, PyTorch `model.eval()`, configs, and one careful AI service each in Python, Go, Java, Kotlin, C#, PHP and Ruby. Expect **0** findings |
 | `benchmarks/unsafe/` | 22 files with real vulnerabilities, each labelled with the rules that must fire |
 
-**Results on 2.4.0:**
+**Results on 2.4.1:**
 
 ```
 File-level FP rate:   0.0%   (0 / 26 safe files produced findings)

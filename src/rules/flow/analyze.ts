@@ -474,7 +474,7 @@ class Analysis {
       lastWordStart = at;
       lastWordEnd = wordEnd;
       const quote = code[wordEnd];
-      if ((quote === '"' || quote === "'") && t.length <= 2) continue; // f"..." and similar prefixes
+      if ((this.lang === 'py' || this.lang === 'rs') && (quote === '"' || quote === "'") && t.length <= 2) continue; // f"..." and similar prefixes
       let name = t;
       const before = code[at - 1];
       if (t[0] === '@' && this.lang === 'rb') name = `.${t.slice(1)}`;

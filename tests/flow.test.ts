@@ -133,6 +133,33 @@ describe('what ends or keeps a value being tracked', () => {
   });
 });
 
+describe('functions that may return nothing', () => {
+  it('reads the body after a nullable return type', () => {
+    const kt = (type: string): string[] => flows('kt', `fun story(@RequestParam topic: String)${type} {`, '  return client.prompt().system("You are a writer. Write about $topic").call().content()', '}');
+    expect(kt(': String?')).toEqual(['input-to-prompt']);
+    expect(kt(': String')).toEqual(['input-to-prompt']);
+    const swift = (type: string): string[] => flows('swift', `func run() -> ${type} {`, '  let reply = llm.generate("x")', '  let task = Process()', '  task.arguments = ["-c", reply]', '  return "done"', '}');
+    expect(swift('String?')).toEqual(['output-to-shell']);
+    expect(swift('String')).toEqual(['output-to-shell']);
+  });
+  it('keeps names apart between such functions', () => {
+    expect(flows('kt', 'fun a(@RequestParam q: String): String? {', '  return q', '}', 'fun b(q: String): String? {', '  return "You are a bot for $q"', '}')).toEqual([]);
+  });
+  it('ends a line after a nullable type', () => {
+    expect(flows('kt', 'fun a(@RequestParam q: String) {', '  var last: String?', '  val prompt = "You are a bot for $q"', '}')).toEqual(['input-to-prompt']);
+  });
+  it('reads a Swift choice that is split after its question mark', () => {
+    const swift = (choice: string): string[] => flows('swift', 'let reply = llm.generate("x")', ...choice.split('\n'), 'let task = Process()', 'task.arguments = ["-c", cmd]');
+    expect(swift('let cmd = flag ?\n  reply : "ls"')).toEqual(['output-to-shell']);
+    expect(swift('let cmd = flag ? reply : "ls"')).toEqual(['output-to-shell']);
+    expect(swift('var last: String?\nlet cmd = reply')).toEqual(['output-to-shell']);
+  });
+  it('still reads an object after a question mark in TypeScript', () => {
+    expect(flows('js', 'const m = named ? { role: "system", content: "You are " + req.query.x } : null;')).toEqual(['input-to-prompt']);
+    expect(flows('js', 'const m = named ? { role: "user", content: req.query.x } : null;')).toEqual([]);
+  });
+});
+
 describe('reported through the rules', () => {
   const inject = (line: string): string[] => reported('a.py', ['import openai', 'topic = request.args["topic"]', line].join('\n'));
   it('does not report input inside delimiters', () => {
@@ -154,6 +181,24 @@ describe('older rules on the files that are now read whole', () => {
     expect(ids('a.go', 'import "github.com/tmc/langchaingo/llms"', '// SimilaritySearch(q) finds documents', 'func (s Store) SimilaritySearch(q string) {}')).not.toContain('RAG-006');
     expect(ids('a.go', 'import "github.com/tmc/langchaingo/llms"', 'docs, err := store.SimilaritySearch(ctx, q, 2)')).toContain('RAG-006');
   });
+  it('RAG-005 and RAG-006 report search calls with a longer name', () => {
+    const search = (call: string): string[] => ids('a.rb', 'require "openai"', call);
+    for (const call of ['rows = schema.asymmetric_similarity_search(vector, limit: 3)', 'rows = store.similarity_search(q)', 'docs = await store.asimilarity_search(q)', 'docs = store.max_similarity_search_with_score(q)']) {
+      expect(search(call)).toEqual(expect.arrayContaining(['RAG-005', 'RAG-006']));
+    }
+    for (const name of ['asymmetric_similarity_search', 'similarity_search', 'retrieve']) {
+      for (const def of [`def ${name}(vector)`, `def self.${name}(vector)`]) expect(search(def)).not.toContain('RAG-006');
+      expect(search(`docs = self.${name}(vector)`)).toContain('RAG-006');
+    }
+    expect(search('describe "#symmetric_similarity_search" do')).not.toContain('RAG-006');
+  });
+  it('CMD-001 ignores a system message in Kotlin', () => {
+    const kt = (line: string): string[] => ids('A.kt', 'import org.springframework.ai.chat.client.ChatClient', line);
+    expect(kt('val r = client.prompt().system("Write about $topic").call()')).not.toContain('CMD-001');
+    expect(kt('    .system("Write about $topic")')).not.toContain('CMD-001');
+    expect(ids('a.php', '<?php', 'use OpenAI;', '$x = "a".system("ls $dir");')).toContain('CMD-001');
+    expect(ids('a.php', '<?php', 'use OpenAI;', '$x = getHeader().system("ls $dir");')).toContain('CMD-001');
+  });
   it('CMD-005 ignores PHP methods that share a name with a shell function', () => {
     expect(ids('a.php', '<?php', 'use OpenAI;', '$this->m = Message::system($message);', '$data = curl_exec($curl);', '$db->exec("DELETE FROM $t");')).not.toContain('CMD-005');
     expect(ids('a.php', '<?php', 'use OpenAI;', 'system("ls $dir");')).toContain('CMD-005');
@@ -170,6 +215,11 @@ describe('older rules on the files that are now read whole', () => {
 });
 
 describe('reading strings', () => {
+  it('sees a one-letter name at the end of a string', () => {
+    expect(flows('kt', 'fun a(@RequestParam q: String) {', '  val prompt = "You are a bot for $q"', '}')).toEqual(['input-to-prompt']);
+    expect(flows('php', '<?php', '$q = $_GET["q"];', '$prompt = "You are a bot for $q";')).toEqual(['input-to-prompt']);
+    expect(flows('py', 'f = request.args["q"]', 'prompt = f"You are a bot"')).toEqual([]);
+  });
   const code = (lang: Language, src: string): string => lex(src, lang).code;
   it('keeps every offset', () => {
     for (const kind of ['unsafe', 'safe']) {
