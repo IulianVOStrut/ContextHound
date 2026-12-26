@@ -5,7 +5,13 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ---
 
-## [Unreleased]
+## [2.4.2] - 2026-12-26
+
+**When you upgrade:** Java and Kotlin projects that start a process from a string
+with a variable in it get new critical findings. If a score or `failOn` gate decides
+whether your build passes, run a scan before you update CI. To accept what is there
+and fail only on new findings, save a baseline with this version and pass it with
+`--baseline`.
 
 ### Fixed
 
