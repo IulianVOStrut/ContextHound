@@ -21,7 +21,7 @@ const FUNCTION_START = {
 
 /** Parts of a command that cannot carry a shell command of their own. */
 const HARMLESS = [
-  /(?:\w{1,60}\s{0,4}\.\s{0,4}){0,4}\w{0,40}(?:quote|escape|saniti[sz]e|parseInt|parseLong|toInt|toLong)\w{0,40}\s{0,10}\([^()]{0,200}\)/gi,
+  /(?:\w{1,60}\s{0,4}\.\s{0,4}){0,4}\w{0,40}(?:quote|escape|saniti[sz]e|parseInt|parseLong|toInt|toLong|(?:Integer|Long)\s{0,4}\.\s{0,4}valueOf)\w{0,40}\s{0,10}\((?:[^()]|\([^()]{0,80}\)){0,200}\)/gi,
   /\bFile\s{0,4}\.\s{0,4}(?:pathS|s)eparator(?:Char)?\b|\bSystem\s{0,4}\.\s{0,4}lineSeparator\s{0,4}\(\s{0,4}\)/g,
   // Constants: DIR, Config.DIR
   /(?<![\w.])(?:\w{1,60}\.){0,4}[A-Z][A-Z0-9_]{1,60}\b(?!\s{0,4}[.(\w])/g,
@@ -55,7 +55,15 @@ export function jvmShellMatches(prompt: ExtractedPrompt, language: 'java' | 'kt'
   };
 
   /** A string with a variable in it, or strings and variables joined with `+`. */
-  const isBuiltString = (value: Span): boolean => branches(code, value, language).some(joinsVariable);
+  const isBuiltString = (value: Span): boolean => {
+    // ("ls " + dir) and ("ls " + dir).trim()
+    const from = skipSpace(value.from, value.to);
+    if (code[from] === '(') {
+      const inner = { from: from + 1, to: split(code, from + 1, ',', value.to).pop()!.to };
+      if (/^\)\s{0,40}(?:\.|$)/.test(code.slice(inner.to, Math.min(value.to, inner.to + 60)))) return joinsVariable(inner);
+    }
+    return branches(code, value, language).some(joinsVariable);
+  };
   const joinsVariable = (value: Span): boolean => {
     let hasLiteral = false;
     let variable = false;
@@ -70,14 +78,14 @@ export function jvmShellMatches(prompt: ExtractedPrompt, language: 'java' | 'kt'
 
   /** What a variable was last given in the lines before `before`, in the same function. */
   const lastValue = (argument: Span, before: number): Span | null => {
-    const name = /^\s*(\w{1,60})\s*$/.exec(code.slice(argument.from, argument.to))?.[1];
+    const name = /^\s*(?:this\s{0,4}\.\s{0,4})?(\w{1,60})\s*$/.exec(code.slice(argument.from, argument.to))?.[1];
     if (!name) return null;
     let start = before;
     const earliest = Math.max(0, before - MAX_SPAN);
     for (let lines = 0; start > earliest && lines < 6; start--) if (code[start - 1] === '\n') lines++;
     start += [...code.slice(start, before).matchAll(FUNCTION_START[language])].pop()?.index ?? 0;
-    // `f(name = ...)` and `other.name = ...` are not assignments of it.
-    const assigned = [...code.slice(start, before).matchAll(new RegExp(`(?<![.\\w])${name}(?:\\s{0,10}:\\s{0,10}[\\w<>]{1,40}\\??)?(?:\\s{0,4}\\[\\s{0,4}\\])?\\s{0,10}=(?!=)\\s{0,40}`, 'g'))]
+    // `this.name = ...` counts; `f(name = ...)` and `other.name = ...` are not assignments of it.
+    const assigned = [...code.slice(start, before).matchAll(new RegExp(`(?:(?<![.\\w])|(?<=\\bthis\\.))${name}(?:\\s{0,10}:\\s{0,10}[\\w<>]{1,40}\\??)?(?:\\s{0,4}\\[\\s{0,4}\\])?\\s{0,10}=(?!=)\\s{0,40}`, 'g'))]
       .filter(m => !/[(,]\s{0,40}$/.test(code.slice(Math.max(0, start + m.index - 41), start + m.index)))
       .pop();
     if (!assigned) return null;

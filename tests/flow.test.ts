@@ -283,6 +283,21 @@ describe('older rules on the files that are now read whole', () => {
       ["ternary branch", 'Runtime.getRuntime().exec(win ? "dir" : "ls " + dir);'],
       ["constant and variable", 'Runtime.getRuntime().exec(BIN + " " + dir + " -l");'],
       ["method above", 'void a(String x) {\n  log(x);\n}\nvoid b(String dir) {\n  String cmd = "ls " + dir;\n  Runtime.getRuntime().exec(cmd);\n}'],
+      ["final variable", 'final String cmd = "ls " + dir;\nRuntime.getRuntime().exec(cmd);'],
+      ["var", 'var cmd = "ls " + dir;\nRuntime.getRuntime().exec(cmd);'],
+      ["field", 'this.cmd = "ls " + dir;\nRuntime.getRuntime().exec(this.cmd);'],
+      ["try with resources", 'try (var p = Runtime.getRuntime().exec("ls " + dir)) {}'],
+      ["chained", 'Runtime.getRuntime().exec("ls " + dir).waitFor();'],
+      ["array access", 'Runtime.getRuntime().exec("ls " + args[0]);'],
+      ["quotes in text", 'Runtime.getRuntime().exec("sh -c \\"ls " + dir + "\\"");'],
+      ["cast", 'Runtime.getRuntime().exec("ls " + (String) dir);'],
+      ["in parentheses", 'Runtime.getRuntime().exec(("ls " + dir));'],
+      ["trimmed", 'Runtime.getRuntime().exec(("ls " + dir).trim());'],
+      ["text block", 'Runtime.getRuntime().exec("""\n  ls """ + dir);'],
+      ["short capital variable", 'Runtime.getRuntime().exec("ls " + D.get(x));'],
+      ["getter on constant", 'Runtime.getRuntime().exec("ls " + CONFIG.getDir());'],
+      ["constant map", 'Runtime.getRuntime().exec("ls " + PATHS[i]);'],
+      ["quoted name but variable", 'Runtime.getRuntime().exec("ls " + quoted);'],
     ])('reports Java: %s', (_name, code) => { expect(found('A.java', code)).toBe(1); });
     it.each([
       ["fixed", 'Runtime.getRuntime().exec("ls -la");'],
@@ -311,6 +326,19 @@ describe('older rules on the files that are now read whole', () => {
       ["unknown", 'Runtime.getRuntime().exec(command);'],
       ["db", 'db.exec("DELETE FROM " + table);'],
       ["numbers added", 'Runtime.getRuntime().exec(a + b);'],
+      ["length", 'Runtime.getRuntime().exec("head -n " + "5");'],
+      ["char", 'Runtime.getRuntime().exec("ls " + \'x\');'],
+      ["array index arg", 'Runtime.getRuntime().exec(cmds[0]);'],
+      ["method result", 'Runtime.getRuntime().exec(build("ls", dir));'],
+      ["string split", 'Runtime.getRuntime().exec("ls -la".split(" "));'],
+      ["print next to it", 'Runtime.getRuntime().exec("ls"); log("ran " + dir);'],
+      ["catch text", 'try { Runtime.getRuntime().exec("ls"); } catch (Exception e) { log("failed " + e); }'],
+      ["lambda after", 'Runtime.getRuntime().exec("ls").onExit().thenAccept(p -> log("x " + p));'],
+      ["nested quoting", 'Runtime.getRuntime().exec("ls " + escape(dir.trim()));'],
+      ["boxed number", 'Runtime.getRuntime().exec("kill " + Integer.valueOf(pid));'],
+      ["for loop", 'for (String c : list) Runtime.getRuntime().exec(c);'],
+      ["log of command", 'String msg = "run " + dir;\nRuntime.getRuntime().exec(cmd);'],
+      ["overload", 'String x = "ls " + dir, cmd = "ls";\nRuntime.getRuntime().exec(cmd);'],
     ])('ignores Java: %s', (_name, code) => { expect(found('A.java', code)).toBe(0); });
     it.each([
       ["joined", 'Runtime.getRuntime().exec("ls " + dir)'],
@@ -322,6 +350,13 @@ describe('older rules on the files that are now read whole', () => {
       ["second part interpolated", 'Runtime.getRuntime().exec("ls " + "-l $dir")'],
       ["builder", 'ProcessBuilder("sh", "-c", "ls " + dir).start()'],
       ["if else", 'Runtime.getRuntime().exec(if (win) "dir" else "ls " + dir)'],
+      ["also", 'Runtime.getRuntime().exec("ls " + dir).also { log(it) }'],
+      ["template and plus", 'Runtime.getRuntime().exec("ls ${dir} " + "-l")'],
+      ["list plus", 'ProcessBuilder(listOf("sh", "-c", "ls $dir") + extra).start()'],
+      ["mutable", 'var cmd = "ls "+dir\nRuntime.getRuntime().exec(cmd)'],
+      ["expression function", 'fun run(dir: String) = Runtime.getRuntime().exec("ls " + dir)'],
+      ["split", 'Runtime.getRuntime().exec("ls $dir".split(" ").toTypedArray())'],
+      ["escaped twice", 'Runtime.getRuntime().exec("ls \\"$dir\\"")'],
     ])('reports Kotlin: %s', (_name, code) => { expect(found('A.kt', code)).toBe(1); });
     it.each([
       ["joined literals", 'val cmd = "ls " + "-la"\nval dir = x\nRuntime.getRuntime().exec(cmd)'],
@@ -331,6 +366,11 @@ describe('older rules on the files that are now read whole', () => {
       ["number", 'Runtime.getRuntime().exec("kill ${pid.toInt()}")'],
       ["no shell", 'ProcessBuilder("git", "clone", "https://" + url).start()'],
       ["array no shell", 'val c = arrayOf("git", "clone", "$url")\nRuntime.getRuntime().exec(c)'],
+      ["size", 'Runtime.getRuntime().exec("ls").inputStream.use { println("$it " + dir) }'],
+      ["when", 'val cmd = when (x) { 1 -> "a"; else -> "b" }\nRuntime.getRuntime().exec(cmd)'],
+      ["quoted nested", 'Runtime.getRuntime().exec("ls ${escape(dir.trim())}")'],
+      ["default argument", 'fun run(cmd: String = "ls $x") {\nRuntime.getRuntime().exec(cmd)\n}'],
+      ["lambda parameter", 'val cmd = "ls"\nlist.forEach { cmd -> Runtime.getRuntime().exec(cmd) }'],
     ])('ignores Kotlin: %s', (_name, code) => { expect(found('A.kt', code)).toBe(0); });
   });
   it('CMD-005 ignores PHP methods that share a name with a shell function', () => {
