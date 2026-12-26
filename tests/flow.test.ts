@@ -148,6 +148,12 @@ describe('functions that may return nothing', () => {
   it('ends a line after a nullable type', () => {
     expect(flows('kt', 'fun a(@RequestParam q: String) {', '  var last: String?', '  val prompt = "You are a bot for $q"', '}')).toEqual(['input-to-prompt']);
   });
+  it('reads a Swift choice that is split after its question mark', () => {
+    const swift = (choice: string): string[] => flows('swift', 'let reply = llm.generate("x")', ...choice.split('\n'), 'let task = Process()', 'task.arguments = ["-c", cmd]');
+    expect(swift('let cmd = flag ?\n  reply : "ls"')).toEqual(['output-to-shell']);
+    expect(swift('let cmd = flag ? reply : "ls"')).toEqual(['output-to-shell']);
+    expect(swift('var last: String?\nlet cmd = reply')).toEqual(['output-to-shell']);
+  });
   it('still reads an object after a question mark in TypeScript', () => {
     expect(flows('js', 'const m = named ? { role: "system", content: "You are " + req.query.x } : null;')).toEqual(['input-to-prompt']);
     expect(flows('js', 'const m = named ? { role: "user", content: req.query.x } : null;')).toEqual([]);
@@ -188,6 +194,7 @@ describe('older rules on the files that are now read whole', () => {
     expect(kt('val r = client.prompt().system("Write about $topic").call()')).not.toContain('CMD-001');
     expect(kt('    .system("Write about $topic")')).not.toContain('CMD-001');
     expect(ids('a.php', '<?php', 'use OpenAI;', '$x = "a".system("ls $dir");')).toContain('CMD-001');
+    expect(ids('a.php', '<?php', 'use OpenAI;', '$x = getHeader().system("ls $dir");')).toContain('CMD-001');
   });
   it('CMD-005 ignores PHP methods that share a name with a shell function', () => {
     expect(ids('a.php', '<?php', 'use OpenAI;', '$this->m = Message::system($message);', '$data = curl_exec($curl);', '$db->exec("DELETE FROM $t");')).not.toContain('CMD-005');
