@@ -1,5 +1,6 @@
 import { extname } from './filePath.js';
 import type { Rule, RuleMatch } from './types.js';
+import { kotlinShellMatches } from './kotlinShell.js';
 import { firstMatchingLine, matchInOrder } from './types.js';
 import type { ExtractedPrompt } from '../scanner/extractor.js';
 
@@ -43,7 +44,8 @@ export const commandInjectionRules: Rule[] = [
       // PHP patterns: exec-family called with a $variable argument
       const phpExecWithVarPattern = /(?<![>:\w$]|\bfunction\s)(?:shell_exec|system|passthru|exec|popen)\s*\([^)]{0,2000}\$[a-z_]/i;
       // In Kotlin, `prompt().system("... $topic")` sets a system message.
-      const kotlinMessagePattern = /\.kts?$/i.test(filePath) ? /(?:^|\))\s{0,40}\.system\s*\(/ : null;
+      const isKotlin = /\.kts?$/i.test(filePath);
+      const kotlinMessagePattern = isKotlin ? /(?:^|\))\s{0,40}\.system\s*\(/ : null;
 
       // Go patterns: exec.Command used alongside fmt.Sprintf on the same line
       const goExecPattern = /exec\.Command\s*\(/i;
@@ -52,6 +54,9 @@ export const commandInjectionRules: Rule[] = [
       // Rust patterns: Command::new used alongside format! on the same line
       const rustCmdPattern = /Command::new\s*\(/i;
       const rustFormatPattern = /format!\s*\(/i;
+
+      // Kotlin: exec("... $variable"), or a shell started with such a command
+      if (isKotlin && prompt.kind === 'code-block') results.push(...kotlinShellMatches(prompt));
 
       lines.forEach((line, i) => {
         // JS/TS, case 1: exec call with template literal variable on the same line.
