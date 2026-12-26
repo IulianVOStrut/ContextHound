@@ -5,6 +5,17 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and [Semantic V
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- CMD-001 reports Kotlin code that starts a process from a string with a variable
+  in it, such as `Runtime.getRuntime().exec("ls $dir")` or
+  `ProcessBuilder("sh", "-c", "ls $dir")`. A plain list of arguments, such as
+  `ProcessBuilder("git", "clone", "$url")`, runs no shell and is not reported.
+
+---
+
 ## [2.4.1] - 2026-12-26
 
 ### Fixed

@@ -199,6 +199,61 @@ describe('older rules on the files that are now read whole', () => {
     expect(ids('a.php', '<?php', 'use OpenAI;', '$x = "a".system("ls $dir");')).toContain('CMD-001');
     expect(ids('a.php', '<?php', 'use OpenAI;', '$x = getHeader().system("ls $dir");')).toContain('CMD-001');
   });
+  describe('CMD-001 in Kotlin', () => {
+    const lines = (...body: string[]): number[] => {
+      const text = ['import com.aallam.openai.client.OpenAI', ...body].join('\n');
+      return analyzePrompt(extractPrompts('A.kt', text), 'A.kt').filter(f => f.id === 'CMD-001').map(f => f.lineStart).sort((a, b) => a - b);
+    };
+    it.each([
+      ['a string with a variable', 'Runtime.getRuntime().exec("ls $dir")'],
+      ['a string with an expression', 'val p = Runtime.getRuntime().exec("ls ${dir.path}")'],
+      ['a raw string', 'Runtime.getRuntime().exec("""ls "$dir" """)'],
+      ['an environment after the command', 'Runtime.getRuntime().exec("ls $dir", env)'],
+      ['a shell in an array', 'Runtime.getRuntime().exec(arrayOf("/bin/sh", "-c", "ls $dir"))'],
+      ['a shell in ProcessBuilder', 'ProcessBuilder("bash", "-c", "ls $dir").start()'],
+      ['a shell in a list', 'ProcessBuilder(listOf("bash", "-lc", "ls $dir")).start()'],
+      ['cmd.exe', 'ProcessBuilder("cmd.exe", "/c", "dir", "$dir").start()'],
+      ['one escaped value and one that is not', 'Runtime.getRuntime().exec("cp ${shellQuote(a)} $b")'],
+    ])('reports %s', (_name, call) => { expect(lines(call)).toEqual([2]); });
+    it('reports a command built just before, a wrapped call and a stored runtime', () => {
+      expect(lines('val cmd = "ls $dir"', 'Runtime.getRuntime().exec(cmd)')).toEqual([3]);
+      expect(lines('val cmd: String = "ls $dir"', 'ProcessBuilder("sh", "-c", cmd).start()')).toEqual([3]);
+      expect(lines('Runtime.getRuntime()', '  .exec(', '    "ls $dir"', '  )')).toEqual([2]);
+      expect(lines('val rt = Runtime.getRuntime()', 'rt.exec("ls $dir")')).toEqual([3]);
+      expect(lines('Runtime.getRuntime().exec("ls $a")', 'log("x")', 'Runtime.getRuntime().exec("ls $b")')).toEqual([2, 4]);
+    });
+    it.each([
+      ['a fixed command', 'Runtime.getRuntime().exec("ls -la")'],
+      ['an escaped dollar', 'Runtime.getRuntime().exec("echo \\$HOME")'],
+      ['a literal dollar in a raw string', 'Runtime.getRuntime().exec("""echo ${\'$\'}HOME""")'],
+      ['a comment', '// Runtime.getRuntime().exec("ls $dir")'],
+      ['a call shown in a string', 'log("""Runtime.getRuntime().exec("ls")""" + "$dir")'],
+      ['an argument list without a shell', 'ProcessBuilder("git", "clone", "$url").start()'],
+      ['an argument array without a shell', 'Runtime.getRuntime().exec(arrayOf("git", "clone", "$url"))'],
+      ['a value passed next to a fixed shell command', 'ProcessBuilder("sh", "-c", "ls \\"\\$1\\"", "sh", "$dir").start()'],
+      ['a variable only in the environment', 'Runtime.getRuntime().exec("ls", arrayOf("HOME=$home"))'],
+      ['an escaped value', 'Runtime.getRuntime().exec("ls ${shellQuote(dir)}")'],
+      ['exec on something else', 'db.exec("DELETE FROM $table")'],
+      ['a command of unknown origin', 'Runtime.getRuntime().exec(command)'],
+    ])('ignores %s', (_name, call) => { expect(lines(call)).toEqual([]); });
+    it('reads the last assignment of the variable in the same function', () => {
+      const run = 'Runtime.getRuntime().exec(cmd)';
+      expect(lines('var cmd = "ls $dir"', 'cmd = clean(cmd)', run)).toEqual([]);
+      expect(lines('fun a() {', '  val cmd = "ls $x"', '}', 'fun b(cmd: String) {', run, '}')).toEqual([]);
+      expect(lines('log(cmd = "ls $x")', run)).toEqual([]);
+      expect(lines('log(1, cmd = "ls $x")', run)).toEqual([]);
+      expect(lines('other.cmd = "ls $x"', run)).toEqual([]);
+      expect(lines('if (cmd == "ls $x") return', run)).toEqual([]);
+      expect(lines('fun b(dir: String) {', 'val cmd: String? = "ls $dir"', run, '}')).toEqual([4]);
+    });
+    it('reads fully qualified names', () => {
+      expect(lines('val rt = java.lang.Runtime.getRuntime()', 'rt.exec("ls $dir")')).toEqual([3]);
+      expect(lines('java.lang.ProcessBuilder("sh", "-c", "ls $dir").start()')).toEqual([2]);
+    });
+    it('ignores a variable that got a fixed command last', () => {
+      expect(lines('var cmd = "ls $dir"', 'cmd = "ls"', 'Runtime.getRuntime().exec(cmd)')).toEqual([]);
+    });
+  });
   it('CMD-005 ignores PHP methods that share a name with a shell function', () => {
     expect(ids('a.php', '<?php', 'use OpenAI;', '$this->m = Message::system($message);', '$data = curl_exec($curl);', '$db->exec("DELETE FROM $t");')).not.toContain('CMD-005');
     expect(ids('a.php', '<?php', 'use OpenAI;', 'system("ls $dir");')).toContain('CMD-005');
