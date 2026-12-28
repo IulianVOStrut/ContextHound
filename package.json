@@ -61,7 +61,7 @@
   "author": "IulianVOStrut",
   "license": "MIT",
   "dependencies": {
-    "chokidar": "^5.0.0",
+    "chokidar": "^6.0.1",
     "commander": "^14.0.3",
     "fast-glob": "^3.3.2",
     "ignore": "^7.0.10"
